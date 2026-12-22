@@ -2,6 +2,12 @@
 
 Historical milestones were all built on 22 December 2026. The source archive was assembled later on the same date.
 
+## v1.9.1 — Native Liquid Glass controls
+
+Redesigned the user interface with native SwiftUI Liquid Glass and interactive, spring-animated selection capsules, switches, appearance sliders, library cards and preview controls. Retained all wallpaper playback and theme features.
+
+Built and installed on Apple silicon; checked the host interface, animation-scope selectors, after-unlock choices, pause control and custom appearance. 76 focused core regressions passed on the UI redesign. Original imported wallpaper hashes were preserved.
+
 ## v1.8 — Codec compatibility
 
 Added native decoding preflight and automatic offline software-decoder fallback for formats such as AV1 on M1; retained originals, native preview, and cleanup of generated compatible copies.

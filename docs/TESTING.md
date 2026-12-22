@@ -2,7 +2,7 @@
 
 ## Reproduce the focused checks
 
-Run `./scripts/test-core.sh` on macOS with Xcode selected. This builds an isolated SwiftPM harness from the production reducer, policy, easing math, variant selection and file-cleanup code; it runs 76 focused tests in v1.8. It does not exercise every inherited upstream test.
+Run `./scripts/test-core.sh` on macOS with Xcode selected. This builds an isolated SwiftPM harness from the production reducer, policy, easing math, variant selection and file-cleanup code; it runs 76 focused tests in v1.9.1. It does not exercise every inherited upstream test.
 
 The cleanup tests create disposable synthetic files, test native Trash behavior, and clean only their own fixtures. No real wallpaper should be removed by the test suite.
 
@@ -16,6 +16,8 @@ The cleanup tests create disposable synthetic files, test native Trash behavior,
 - Restore a normal wallpaper and verify the app exits without altering unrelated wallpaper settings.
 
 ## Actual personal-build evidence
+
+- v1.9.1: Built and installed on Apple silicon; checked the host interface, animation-scope selectors, after-unlock choices, pause control and custom appearance. 76 focused core regressions passed on the UI redesign. Original imported wallpaper hashes were preserved.
 
 - v1.8 was built on Apple M1 Pro with Xcode 27.3; tested on macOS 27.4 beta.
 - Real 4K60 AV1 clip: native AVFoundation decoding failed (missing decoder), offline VLC conversion produced a native-decodable 3840×2160 copy near 60 fps, app selected it in System Settings, and source hashes matched.

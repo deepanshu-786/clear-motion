@@ -4,15 +4,15 @@
 
 A native macOS video wallpaper experiment with a minimal SwiftUI interface. Clear Motion is a customized derivative of [Phosphene](https://github.com/kageroumado/phosphene), whose native wallpaper engine is MIT-licensed.
 
-**Source snapshot:** v1.8 · Codec compatibility · macOS 26+ · Apple silicon personal build.
+**Source snapshot:** v1.9.1 · Native Liquid Glass controls · macOS 26+ · Apple silicon personal build.
 
 > Experimental project. Native lock-screen integration uses undocumented macOS APIs and may break with system updates. Not affiliated with Apple.
 
 ## This version
 
-Added native decoding preflight and automatic offline software-decoder fallback for formats such as AV1 on M1; retained originals, native preview, and cleanup of generated compatible copies.
+Redesigned the user interface with native SwiftUI Liquid Glass and interactive, spring-animated selection capsules, switches, appearance sliders, library cards and preview controls. Retained all wallpaper playback and theme features.
 
-76 focused regression tests passed. Exact 4K60 AV1 source was repaired internally and selected as the active native wallpaper. Native MP4 and MOV were tested. Requires installed VLC or FFmpeg for unsupported native codecs; arbitrary codecs and 4K interpolation are not guaranteed.
+Built and installed on Apple silicon; checked the host interface, animation-scope selectors, after-unlock choices, pause control and custom appearance. 76 focused core regressions passed on the UI redesign. Original imported wallpaper hashes were preserved.
 
 ## Features
 
@@ -21,6 +21,7 @@ Added native decoding preflight and automatic offline software-decoder fallback 
 - Play after unlock or gradually ease into a still frame; global pause and occlusion-aware playback.
 - Automatic, local frame interpolation for compatible SDR videos; cached output is reused.
 - Native decoding preflight; automatic fallback to an installed VLC or FFmpeg decoder for unsupported codecs, without altering the original.
+- Native Apple Liquid Glass controls and surfaces with spring-animated selection capsules.
 - Light, dark and custom appearance with colors, gradients and an optional background image.
 - Confirmed deletion releases generated playback and interpolation caches, with the imported original recoverable from Trash.
 - Public-API desktop-only compatibility mode if native extension integration breaks.

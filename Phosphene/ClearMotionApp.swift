@@ -17,7 +17,7 @@ struct ClearMotionApp: App {
                     NSApp.activate()
                 }
         }
-        .defaultSize(width: 860, height: 760)
+        .defaultSize(width: 960, height: 920)
         MenuBarExtra("Clear Motion", systemImage: "film") {
             Button("Open Wallpaper Settings") {
                 manager.library.openWallpaperSettings()
@@ -46,132 +46,43 @@ private struct ClearMotionHome: View {
     @State private var appearance = false
     @State private var failure: String?
     @State private var pendingDelete: VideoDeploymentService.EntryInfo?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var selected: VideoDeploymentService.EntryInfo? {
         entries.first { $0.id == selectedID }
     }
     private var scheme: ColorScheme? { theme == "Dark" ? .dark : .light }
     private var custom: Bool { theme == "Custom" }
-    private var accent: Color { theme == "Dark" ? Color(red: 0.60, green: 0.76, blue: 1) : Color(red: 0.07, green: 0.26, blue: 0.53) }
+    private var accent: Color { theme == "Dark" ? Color(red: 0.56, green: 0.76, blue: 1) : Color(red: 0.12, green: 0.39, blue: 0.78) }
     private var imageURL: URL {
         URL.applicationSupportDirectory.appendingPathComponent("ClearMotion", isDirectory: true).appendingPathComponent("appearance.png")
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            HStack {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("Clear Motion").font(.system(size: 31, weight: .semibold))
-                    Text("Your space, in motion.").foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button("Appearance", systemImage: "paintbrush") { appearance.toggle() }
-                    .buttonStyle(.borderless)
-            }
-            Divider()
-            HStack(spacing: 14) {
-                Button("Import video", systemImage: "plus") { manager.openVideoChooser() }
-                    .buttonStyle(.borderedProminent).tint(accent)
-                Button("Set wallpaper", systemImage: "display") {
-                    manager.autoSmoothing.prepare()
-                    manager.library.openWallpaperSettings()
-                }
-                Spacer()
-                Text("\(entries.count) videos").foregroundStyle(.secondary)
-            }
-            Text("Import a video, preview it, then select it under Clear Motion in macOS Wallpaper settings.")
-                .font(.callout).foregroundStyle(.secondary)
-            HStack(alignment: .top, spacing: 18) {
+            header
+            HStack(alignment: .top, spacing: 22) {
+                libraryPanel
+                    .frame(minWidth: 230, idealWidth: 280, maxWidth: 300)
                 ScrollView {
-                    VStack(spacing: 10) {
-                        ForEach(entries, id: \.id) { item in
-                            Button {
-                                selectedID = item.id
-                            } label: {
-                                HStack {
-                                    if let url = VideoDeploymentService.thumbnailURL(for: item.id),
-                                       let thumbnail = NSImage(contentsOf: url) {
-                                        Image(nsImage: thumbnail).resizable().scaledToFill()
-                                            .frame(width: 88, height: 50).clipped()
-                                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                                    } else {
-                                        Image(systemName: "film").frame(width: 88, height: 50)
-                                    }
-                                    VStack(alignment: .leading) {
-                                        Text(item.name).lineLimit(1)
-                                        Text("\(Int(item.resolution.width)) × \(Int(item.resolution.height))")
-                                            .font(.caption).foregroundStyle(.secondary)
-                                    }
-                                    Spacer()
-                                    if selectedID == item.id { Image(systemName: "checkmark.circle.fill").foregroundStyle(accent) }
-                                }
-                                .padding(7)
-                                .background(selectedID == item.id ? accent.opacity(0.12) : .clear,
-                                            in: RoundedRectangle(cornerRadius: 12))
-                                .contentShape(Rectangle())
-                            }.buttonStyle(.plain)
-                                .contextMenu { Button("Delete wallpaper", role: .destructive) { pendingDelete = item } }
-                        }
-                        if entries.isEmpty { Text("Your video library is empty.").foregroundStyle(.secondary).padding() }
+                    VStack(alignment: .leading, spacing: 16) {
+                        previewPanel
+                        playbackControls
+                        smoothMotionControls
+                        compatibilityControls
                     }
-                }.frame(minWidth: 230, idealWidth: 280, maxWidth: 320)
-                VStack(alignment: .leading, spacing: 12) {
-                    if let player = previewPlayer {
-                        NativeVideoPreview(player: player).aspectRatio(16/9, contentMode: .fit)
-                            .clipShape(RoundedRectangle(cornerRadius: 16))
-                        HStack(spacing: 12) {
-                            Button("Play", systemImage: "play.fill") { player.play() }
-                            Button("Pause", systemImage: "pause.fill") { player.pause() }
-                            Button("Replay", systemImage: "arrow.counterclockwise") {
-                                player.seek(to: .zero)
-                                player.play()
-                            }
-                        }.buttonStyle(.borderless)
-                    } else {
-                        RoundedRectangle(cornerRadius: 16).fill(.secondary.opacity(0.10))
-                            .aspectRatio(16/9, contentMode: .fit)
-                            .overlay { Image(systemName: "play.rectangle").font(.system(size: 42)).foregroundStyle(.secondary) }
-                    }
-                    HStack {
-                        Text(selected?.name ?? "Select a video to preview").font(.headline).lineLimit(1)
-                        Spacer()
-                        Button("Delete", systemImage: "trash") { pendingDelete = selected }
-                            .buttonStyle(.borderless).foregroundStyle(.red)
-                            .disabled(selected == nil)
-                            .help("Move the selected imported wallpaper to Trash")
-                    }
-                    playbackControls
-                    smoothMotionControls
-                    Button(desktop.isRunning ? "Stop desktop-only mode" : "Desktop-only compatibility mode", systemImage: "desktopcomputer") {
-                        if desktop.isRunning { desktop.stop() }
-                        else if let selected { desktop.start(url: VideoDeploymentService.videoURL(for: selected)) }
-                    }.disabled(selected == nil && !desktop.isRunning)
-                    Text("Compatibility mode runs behind desktop icons while Clear Motion is open. It cannot animate the secure lock screen.")
-                        .font(.caption2).foregroundStyle(.secondary)
-                    Text(manager.prefsService.systemWallpaperIsOurs ? "Clear Motion is selected in System Settings." : "No Clear Motion wallpaper is selected yet.")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Spacer(minLength: 0)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(3)
                 }
+                .scrollIndicators(.automatic)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
-            Spacer(minLength: 0)
-            Divider()
-            Text("No accounts or watermark. Native lock-screen animation depends on macOS compatibility.")
-                .font(.caption).foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            footer
         }
         .padding(26)
-        .frame(minWidth: 760, minHeight: 680)
+        .frame(minWidth: 820, minHeight: 660)
         .background {
-            if custom {
-                if background == "Photo", let themeImage {
-                    GeometryReader { geo in
-                        Image(nsImage: themeImage).resizable().scaledToFill()
-                            .frame(width: geo.size.width, height: geo.size.height)
-                            .clipped().opacity(opacity)
-                    }
-                } else {
-                    LinearGradient(colors: [Color(hue: startHue, saturation: 0.45, brightness: 1),
-                                            Color(hue: background == "Solid" ? startHue : endHue, saturation: 0.45, brightness: 1)],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing).opacity(opacity)
-                }
-            }
+            themeBackground
+                .ignoresSafeArea()
         }
         .preferredColorScheme(scheme)
         .sheet(isPresented: $appearance) { themeSheet }
@@ -196,6 +107,216 @@ private struct ClearMotionHome: View {
             Text("Remove “\(entry.name)” from Clear Motion? Its imported copy will move to Trash, and any generated smooth-motion copy will be removed automatically. The original video is untouched. If it is your active wallpaper, choose another in System Settings.")
         }
     }
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            HStack(alignment: .center, spacing: 13) {
+                Image(systemName: "film.stack")
+                    .font(.system(size: 23, weight: .semibold))
+                    .foregroundStyle(accent)
+                    .frame(width: 54, height: 54)
+                    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Clear Motion").font(.system(size: 31, weight: .semibold))
+                    Text("Your space, in motion.").font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Appearance", systemImage: "paintbrush.pointed") { appearance.toggle() }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.capsule)
+                    .controlSize(.large)
+            }
+            GlassEffectContainer(spacing: 9) {
+                HStack(spacing: 10) {
+                    Button("Import video", systemImage: "plus") { manager.openVideoChooser() }
+                        .buttonStyle(.glassProminent)
+                        .buttonBorderShape(.capsule)
+                        .tint(accent)
+                    Button("Set wallpaper", systemImage: "display") {
+                        manager.autoSmoothing.prepare()
+                        manager.library.openWallpaperSettings()
+                    }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.capsule)
+                    .disabled(selected == nil)
+                    Spacer()
+                    Label("\(entries.count) videos", systemImage: "film")
+                        .font(.callout.weight(.medium))
+                        .padding(.horizontal, 13).padding(.vertical, 8)
+                        .glassEffect(.regular, in: Capsule())
+                }
+                .controlSize(.large)
+            }
+            Text("Import a video, then choose it in macOS Wallpaper settings.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    private var libraryPanel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Library").font(.title3.weight(.semibold))
+                Spacer()
+
+            }
+            ScrollView {
+                GlassEffectContainer(spacing: 8) {
+                    LazyVStack(spacing: 10) {
+                        ForEach(entries, id: \.id) { item in
+                            Button {
+                                withAnimation(reduceMotion ? nil : .smooth(duration: 0.25)) { selectedID = item.id }
+                            } label: {
+                                HStack(spacing: 11) {
+                                    if let url = VideoDeploymentService.thumbnailURL(for: item.id),
+                                       let thumbnail = NSImage(contentsOf: url) {
+                                        Image(nsImage: thumbnail).resizable().scaledToFill()
+                                            .frame(width: 84, height: 48).clipped()
+                                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                                    } else {
+                                        Image(systemName: "film")
+                                            .frame(width: 84, height: 48).foregroundStyle(.secondary)
+                                    }
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(item.name).font(.callout.weight(.medium)).lineLimit(1)
+                                        Text("\(Int(item.resolution.width)) × \(Int(item.resolution.height))")
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer(minLength: 2)
+                                    if selectedID == item.id {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .font(.body.weight(.semibold)).foregroundStyle(accent)
+                                    }
+                                }
+                                .padding(10)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(RoundedRectangle(cornerRadius: 18))
+                                .glassEffect(selectedID == item.id ? .regular.tint(accent.opacity(0.22)).interactive() : .regular.interactive(),
+                                             in: RoundedRectangle(cornerRadius: 18))
+                            }.buttonStyle(.plain)
+                                .accessibilityAddTraits(selectedID == item.id ? .isSelected : [])
+                                .contextMenu { Button("Delete wallpaper", role: .destructive) { pendingDelete = item } }
+                        }
+                        if entries.isEmpty {
+                            VStack(spacing: 10) {
+                                Image(systemName: "film").font(.system(size: 28)).foregroundStyle(.secondary)
+                                Text("Your video library is empty.").font(.callout).foregroundStyle(.secondary)
+                            }.frame(maxWidth: .infinity).padding(24)
+                        }
+                    }.padding(3)
+                }
+            }
+            .scrollIndicators(.automatic)
+        }
+    }
+
+    private var previewPanel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Preview").font(.title3.weight(.semibold))
+                Spacer()
+                if let selected {
+                    Text("\(Int(selected.resolution.width)) × \(Int(selected.resolution.height))")
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .glassEffect(.regular, in: Capsule())
+                }
+            }
+            // Let the video occupy the available detail width, rather than the
+            // NSViewRepresentable's tiny intrinsic size. Glass floats above content.
+            GeometryReader { geometry in
+                ZStack(alignment: .bottom) {
+                    RoundedRectangle(cornerRadius: 22).fill(Color.black)
+                    if let player = previewPlayer {
+                        NativeVideoPreview(player: player)
+                            .frame(width: geometry.size.width, height: geometry.size.height)
+                        GlassEffectContainer(spacing: 8) {
+                            HStack(spacing: 8) {
+                                Button("Play", systemImage: "play.fill") { player.play() }
+                                Button("Pause", systemImage: "pause.fill") { player.pause() }
+                                Button("Replay", systemImage: "arrow.counterclockwise") {
+                                    player.seek(to: .zero); player.play()
+                                }
+                            }
+                            .labelStyle(.iconOnly)
+                            .controlSize(.large)
+                            .buttonStyle(.glass)
+                            .buttonBorderShape(.circle)
+                            .environment(\.colorScheme, .dark)
+                            .padding(12)
+                        }
+                    } else {
+                        Image(systemName: "play.rectangle").font(.system(size: 42))
+                            .foregroundStyle(.white.opacity(0.55))
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 22))
+            }
+            .frame(height: 218)
+            HStack(spacing: 10) {
+                Text(selected?.name ?? "Select a video to preview").font(.headline).lineLimit(1)
+                Spacer(minLength: 4)
+                Button("Delete", systemImage: "trash") { pendingDelete = selected }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.capsule)
+                    .foregroundStyle(.red)
+                    .disabled(selected == nil)
+                    .help("Move the selected imported wallpaper to Trash")
+            }
+        }
+    }
+
+    private var compatibilityControls: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button(desktop.isRunning ? "Stop desktop-only mode" : "Desktop-only compatibility mode", systemImage: "desktopcomputer") {
+                if desktop.isRunning { desktop.stop() }
+                else if let selected { desktop.start(url: VideoDeploymentService.videoURL(for: selected)) }
+            }
+            .buttonStyle(.glass)
+            .buttonBorderShape(.capsule)
+            .disabled(selected == nil && !desktop.isRunning)
+            Text("Compatibility mode runs behind desktop icons while Clear Motion is open. It cannot animate the secure lock screen.")
+                .font(.caption2).foregroundStyle(.secondary)
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: 12) {
+            Label(manager.prefsService.systemWallpaperIsOurs ? "Wallpaper active" : "No wallpaper selected",
+                  systemImage: manager.prefsService.systemWallpaperIsOurs ? "checkmark.circle.fill" : "display")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(manager.prefsService.systemWallpaperIsOurs ? accent : .secondary)
+                .padding(.horizontal, 12).padding(.vertical, 7)
+                .glassEffect(.regular, in: Capsule())
+            Spacer()
+            Text("No accounts or watermark.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(.top, 4)
+    }
+
+    @ViewBuilder private var themeBackground: some View {
+        ZStack {
+            Color(nsColor: .windowBackgroundColor)
+            if custom {
+                if background == "Photo", let themeImage {
+                    GeometryReader { geo in
+                        Image(nsImage: themeImage).resizable().scaledToFill()
+                            .frame(width: geo.size.width, height: geo.size.height)
+                            .clipped().opacity(opacity)
+                    }
+                } else {
+                    LinearGradient(colors: [Color(hue: startHue, saturation: 0.45, brightness: 1),
+                                            Color(hue: background == "Solid" ? startHue : endHue, saturation: 0.45, brightness: 1)],
+                                  startPoint: .topLeading, endPoint: .bottomTrailing).opacity(opacity)
+                }
+            } else {
+                RadialGradient(colors: [accent.opacity(theme == "Dark" ? 0.18 : 0.11), .clear],
+                               center: .topTrailing, startRadius: 0, endRadius: 660)
+            }
+        }
+    }
+
     private func deleteWallpaper(_ entry: VideoDeploymentService.EntryInfo) {
         pendingDelete = nil
         if selectedID == entry.id { previewPlayer?.pause(); previewPlayer = nil }
@@ -213,33 +334,36 @@ private struct ClearMotionHome: View {
     }
     private var playbackControls: some View {
         @Bindable var prefs = manager.prefsService
-        return VStack(alignment: .leading, spacing: 9) {
-            Text("Animate on").font(.subheadline.weight(.semibold))
-            Picker("Animate on", selection: Binding<String>(get: { prefs.animationScope }, set: { scope in
+        return VStack(alignment: .leading, spacing: 12) {
+            Label("Playback", systemImage: "play.circle")
+                .font(.title3.weight(.semibold))
+            Text("Animate on").font(.subheadline.weight(.medium))
+            ClearGlassSelector(title: "Animate on", selection: Binding<String>(get: { prefs.animationScope }, set: { scope in
                 prefs.setAnimationOptions(scope: scope, freeze: prefs.freezeOnUnlock)
-            })) {
-                Text("Both screens").tag("both")
-                Text("Lock screen only").tag("lock")
-                Text("Desktop only").tag("desktop")
-            }.pickerStyle(.segmented).labelsHidden()
-            Text("After unlock").font(.subheadline.weight(.semibold))
-            Picker("After unlock", selection: Binding<Bool>(get: { prefs.alwaysPauseDesktop }, set: { freeze in
+            }), options: [("Both screens", "both"), ("Lock screen only", "lock"), ("Desktop only", "desktop")], accent: accent)
+            Text("After unlock").font(.subheadline.weight(.medium))
+            ClearGlassSelector(title: "After unlock", selection: Binding<Bool>(get: { prefs.alwaysPauseDesktop }, set: { freeze in
                 prefs.setAnimationOptions(scope: prefs.animationScope, freeze: freeze)
-            })) {
-                Text("Play on unlock").tag(false)
-                Text("Freeze on unlock").tag(true)
-            }.pickerStyle(.segmented).labelsHidden()
+            }), options: [("Play on unlock", false), ("Freeze on unlock", true)], accent: accent)
                 .disabled(prefs.animationScope != "both" || prefs.userPaused)
                 .help("Choose Both screens to change what happens after unlocking.")
-            Toggle("Pause all animation", isOn: $prefs.userPaused)
             Text(prefs.userPaused ? "Wallpaper stays still on both screens." : prefs.animationScope == "desktop" ? "Animates on the desktop; holds still on the lock screen." : prefs.alwaysPauseDesktop ? "Animates while locked; gently slows to a still frame after unlock." : "Keeps playing after you unlock, on both screens.")
                 .font(.caption).foregroundStyle(.secondary)
-            Toggle("Pause when desktop is covered", isOn: $prefs.pauseWhenOccluded)
+            Divider().opacity(0.55)
+            glassSwitch("Pause all animation", isOn: $prefs.userPaused)
+            glassSwitch("Pause when desktop is covered", isOn: $prefs.pauseWhenOccluded)
         }
+        .padding(17)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24))
     }
+    private func glassSwitch(_ title: String, isOn: Binding<Bool>) -> some View {
+        ClearGlassToggle(title: title, isOn: isOn, accent: accent)
+    }
+
     @ViewBuilder private var smoothMotionControls: some View {
         if let entry = selected {
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 6) {
                 if manager.autoSmoothing.currentID == entry.id {
                     if manager.autoSmoothing.preparingCompatibility {
                         ProgressView().controlSize(.small)
@@ -256,53 +380,62 @@ private struct ClearMotionHome: View {
                 } else if manager.autoSmoothing.isEligible(entry) {
                     Text("Automatic smoothing · queued").font(.caption).foregroundStyle(.secondary)
                 } else {
-                    Text("Original playback").font(.caption).foregroundStyle(.secondary)
+                    Label("Original playback", systemImage: "film").font(.caption).foregroundStyle(.secondary)
                 }
             }
+            .padding(.horizontal, 13).padding(.vertical, 9)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16))
         }
     }
 
     private var themeSheet: some View {
-        VStack(alignment: .leading, spacing: 15) {
-            Text("Appearance").font(.title2.weight(.semibold))
-            Picker("Theme", selection: $theme) {
-                ForEach(["Light", "Dark", "Custom"], id: \.self) { Text($0).tag($0) }
-            }.pickerStyle(.segmented)
-            if custom {
-                Picker("Background", selection: $background) {
-                    Text("Gradient").tag("Gradient")
-                    Text("Solid").tag("Solid")
-                    Text("Photo").tag("Photo")
-                }.pickerStyle(.segmented)
-                if background != "Photo" {
-                    hueSlider("Start color", value: $startHue)
-                    if background == "Gradient" { hueSlider("End color", value: $endHue) }
-                } else {
-                    Button("Choose background image…") { choosePhoto() }
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 12) {
+                Image(systemName: "paintbrush.pointed.fill").font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(accent)
+                    .frame(width: 44, height: 44)
+                    .glassEffect(.regular, in: Circle())
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Appearance").font(.title2.weight(.semibold))
+                    Text("Make Clear Motion yours.").font(.caption).foregroundStyle(.secondary)
                 }
-                Slider(value: $opacity, in: 0...0.45) { Text("Background intensity") }
+                Spacer()
             }
-            HStack { Spacer(); Button("Done") { appearance = false }.keyboardShortcut(.defaultAction) }
-        }.padding(24).frame(width: 430)
-    }
-    private func hueSlider(_ title: String, value: Binding<Double>) -> some View {
-        VStack(alignment: .leading) {
-            Text(title)
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    LinearGradient(colors: (0...12).map { Color(hue: Double($0)/12, saturation: 1, brightness: 1) }, startPoint: .leading, endPoint: .trailing)
-                        .clipShape(Capsule())
-                    Circle().fill(.white).overlay { Circle().strokeBorder(.black.opacity(0.22), lineWidth: 1) }
-                        .frame(width: 18, height: 18).offset(x: max(0, proxy.size.width - 18) * value.wrappedValue)
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Theme").font(.subheadline.weight(.medium))
+                ClearGlassSelector(title: "Theme", selection: $theme,
+                                   options: [("Light", "Light"), ("Dark", "Dark"), ("Custom", "Custom")], accent: accent)
+                if custom {
+                    Text("Background").font(.subheadline.weight(.medium))
+                    ClearGlassSelector(title: "Background", selection: $background,
+                                       options: [("Gradient", "Gradient"), ("Solid", "Solid"), ("Photo", "Photo")], accent: accent)
+                    if background != "Photo" {
+                        hueSlider("Start color", value: $startHue)
+                        if background == "Gradient" { hueSlider("End color", value: $endHue) }
+                    } else {
+                        Button("Choose background image…", systemImage: "photo") { choosePhoto() }
+                            .buttonStyle(.glass).buttonBorderShape(.capsule)
+                    }
+                    ClearGlassSlider(title: "Background intensity", value: $opacity, range: 0...0.45, accent: accent)
                 }
-                .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
-                    value.wrappedValue = min(max(drag.location.x / max(1, proxy.size.width), 0), 1)
-                })
-                .accessibilityHidden(true)
-            }.frame(height: 20)
-            Slider(value: value, in: 0...1) { Text(title) }
-        }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24))
+            HStack {
+                Spacer()
+                Button("Done") { appearance = false }
+                    .buttonStyle(.glassProminent).buttonBorderShape(.capsule)
+                    .controlSize(.large).tint(accent).keyboardShortcut(.defaultAction)
+            }
+        }.padding(24).frame(width: 460)
+            .background { themeBackground }
+    }
+
+    private func hueSlider(_ title: String, value: Binding<Double>) -> some View {
+        ClearGlassSlider(title: title, value: value, range: 0...1, accent: accent, rainbow: true)
     }
     private func choosePhoto() {
         let panel = NSOpenPanel()

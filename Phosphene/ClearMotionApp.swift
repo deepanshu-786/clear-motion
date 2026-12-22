@@ -182,10 +182,12 @@ private struct ClearMotionHome: View {
                 prefs.userPaused = mode == 2
                 prefs.alwaysPauseDesktop = mode == 1
             })) {
-                Text("Desktop + Lock").tag(0)
-                Text("Lock only").tag(1)
+                Text("Always live").tag(0)
+                Text("Freeze on unlock").tag(1)
                 Text("Paused").tag(2)
             }.pickerStyle(.segmented).labelsHidden()
+            Text(prefs.userPaused ? "Wallpaper stays still on both screens." : prefs.alwaysPauseDesktop ? "Plays on the lock screen. Holds the current frame immediately when you unlock." : "Keeps playing on the desktop and lock screen.")
+                .font(.caption).foregroundStyle(.secondary)
             Toggle("Pause when desktop is covered", isOn: $prefs.pauseWhenOccluded)
         }
     }

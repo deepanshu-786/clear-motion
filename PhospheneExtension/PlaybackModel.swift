@@ -159,6 +159,9 @@ nonisolated struct PlaybackState: Equatable, Sendable {
     var surfaces: [SurfaceKey: Surface] = [:]
     /// loginwindow's lock state (`com.apple.screenIsLocked`/`Unlocked`).
     var screenLocked = false
+    /// The unlock notification can arrive before WallpaperAgent changes the
+    /// presentation. Do not restart desktop animation on a stale locked update.
+    var unlockedSinceLock = false
     var systemDark = false
     var displaysAsleep = false
     var prefs = PlaybackPrefs()
@@ -312,7 +315,14 @@ nonisolated enum PlaybackReducer {
         // loginwindow reports the lock before the agent updates the surfaces, and the
         // agent may leave a hidden desktop surface on `default` for the whole lock.
         // An idle (screensaver) presentation stays idle.
-        let mode: PresentationMode = state.screenLocked && surface.mode == .default ? .locked : surface.mode
+        let mode: PresentationMode
+        if state.screenLocked && surface.mode == .default {
+            mode = .locked
+        } else if prefs.alwaysPauseDesktop && state.unlockedSinceLock && surface.role == .desktop && surface.mode == .locked {
+            mode = .default
+        } else {
+            mode = surface.mode
+        }
         let lockOnlyDesktop = prefs.alwaysPauseDesktop && mode == .default
         let policy = PlaybackPolicy.compute(
             presentationMode: mode,
@@ -325,7 +335,7 @@ nonisolated enum PlaybackReducer {
             power: state.power,
         )
         return SurfaceTarget(
-            policy: lockOnlyDesktop ? .paused : policy, ramps: surface.ramps, hdrMode: prefs.hdrMode,
+            policy: lockOnlyDesktop ? .paused : policy, ramps: surface.ramps && !lockOnlyDesktop, hdrMode: prefs.hdrMode,
             frameMatchedTransitions: prefs.frameMatchedTransitions, wantsDark: wantsDark,
             allowsSelectionPlayback: lockOnlyDesktop && policy != .paused && surface.role == .desktop && surface.activity == .active,
         )
@@ -401,7 +411,7 @@ private nonisolated extension PlaybackState {
     /// only while the surface is active: a suspended surface cuts.
     mutating func update(_ key: SurfaceKey?, mode: PresentationMode, activity: ActivityState) {
         let affected = key.map { [$0] } ?? Array(surfaces.keys)
-        let rampsPresentation = prefs.alwaysPauseDesktop && activity == .active
+        let rampsPresentation = prefs.alwaysPauseDesktop && activity == .active && mode != .default
         for key in affected {
             guard var surface = surfaces[key] else { continue }
             surface.ramps = rampsPresentation && surface.mode != mode
@@ -414,8 +424,9 @@ private nonisolated extension PlaybackState {
     mutating func setScreenLocked(_ locked: Bool) {
         guard screenLocked != locked else { return }
         screenLocked = locked
+        unlockedSinceLock = !locked
         let lockScreenOnly = prefs.alwaysPauseDesktop
-        setRamps { lockScreenOnly && $0.activity == .active }
+        setRamps { locked && lockScreenOnly && $0.activity == .active }
     }
 
     mutating func load(_ newPrefs: PlaybackPrefs) {

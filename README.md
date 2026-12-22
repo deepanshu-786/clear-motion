@@ -4,15 +4,15 @@
 
 A native macOS video wallpaper experiment with a minimal SwiftUI interface. Clear Motion is a customized derivative of [Phosphene](https://github.com/kageroumado/phosphene), whose native wallpaper engine is MIT-licensed.
 
-**Source snapshot:** v1.1 · Launch stability · macOS 26+ · Apple silicon personal build.
+**Source snapshot:** v1.2 · Unlock playback controls · macOS 26+ · Apple silicon personal build.
 
 > Experimental project. Native lock-screen integration uses undocumented macOS APIs and may break with system updates. Not affiliated with Apple.
 
 ## This version
 
-Replaced the crashing SwiftUI AVKit preview with AVFoundation AVPlayerLayer; retained video import and native wallpaper selection.
+Added continuous motion, freeze-on-unlock and global pause; adjusted lock-to-desktop playback policy.
 
-Opened with an imported video on the test Mac. Superseded by later fixes.
+Freeze stopped abruptly; later releases add gradual easing.
 
 ## Build
 

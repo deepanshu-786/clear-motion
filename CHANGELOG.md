@@ -2,6 +2,12 @@
 
 Historical milestones were all built on 22 December 2026. The source archive was assembled later on the same date.
 
+## v1.2 — Unlock playback controls
+
+Added continuous motion, freeze-on-unlock and global pause; adjusted lock-to-desktop playback policy.
+
+Freeze stopped abruptly; later releases add gradual easing.
+
 ## v1.1 — Launch stability
 
 Replaced the crashing SwiftUI AVKit preview with AVFoundation AVPlayerLayer; retained video import and native wallpaper selection.

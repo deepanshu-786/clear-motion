@@ -245,7 +245,7 @@ struct PlaybackReducerTests {
     }
 
     @Test
-    func `unlock ramps back to paused`() {
+    func `unlock freezes immediately`() {
         let state = run([
             prefs { $0.alwaysPauseDesktop = true },
             acquire(desktop),
@@ -253,8 +253,39 @@ struct PlaybackReducerTests {
             .screenLockChanged(false),
         ])
         #expect(policy(desktop, state) == .paused)
-        #expect(ramps(desktop, state) == true)
+        #expect(ramps(desktop, state) == false)
     }
+    @Test
+    func `unlock freezes even if agent still reports locked`() {
+        let locked = run([prefs { $0.alwaysPauseDesktop = true }, acquire(desktop), acquire(otherDisplay),
+            .screenLockChanged(true), .agentUpdate(desktop, mode: .locked, activity: .active)])
+        #expect(policy(desktop, locked) == .full)
+        let unlocked = run([.screenLockChanged(false), .agentUpdate(desktop, mode: .locked, activity: .active)], from: locked)
+        #expect(policy(desktop, unlocked) == .paused)
+        #expect(policy(otherDisplay, unlocked) == .paused)
+        #expect(ramps(desktop, unlocked) == false)
+        let relocked = run([.screenLockChanged(true)], from: unlocked)
+        #expect(policy(desktop, relocked) == .full)
+        #expect(policy(otherDisplay, relocked) == .full)
+    }
+
+    @Test
+    func `agent default transition cuts without loginwindow notification`() {
+        let state = run([prefs { $0.alwaysPauseDesktop = true }, acquire(desktop),
+            .agentUpdate(desktop, mode: .locked, activity: .active),
+            .agentUpdate(desktop, mode: .default, activity: .active)])
+        #expect(policy(desktop, state) == .paused)
+        #expect(ramps(desktop, state) == false)
+    }
+
+    @Test
+    func `always live preserves moving desktop after unlock`() {
+        let state = run([acquire(desktop), .screenLockChanged(true), .agentUpdate(desktop, mode: .locked, activity: .active),
+            .screenLockChanged(false), .agentUpdate(desktop, mode: .default, activity: .active)])
+        #expect(policy(desktop, state) == .full)
+        #expect(ramps(desktop, state) == false)
+    }
+
 
     /// An agent update between lock and unlock used to clear the lock flag, so the
     /// lock screen paused whenever the desktop surface was told `default`.

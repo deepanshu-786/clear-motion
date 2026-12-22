@@ -4,15 +4,15 @@
 
 A native macOS video wallpaper experiment with a minimal SwiftUI interface. Clear Motion is a customized derivative of [Phosphene](https://github.com/kageroumado/phosphene), whose native wallpaper engine is MIT-licensed.
 
-**Source snapshot:** v1.9.1 · Native Liquid Glass controls · macOS 26+ · Apple silicon personal build.
+**Source snapshot:** v1.9.2 · Untinted Liquid Glass and sliding controls · macOS 26+ · Apple silicon personal build.
 
 > Experimental project. Native lock-screen integration uses undocumented macOS APIs and may break with system updates. Not affiliated with Apple.
 
 ## This version
 
-Redesigned the user interface with native SwiftUI Liquid Glass and interactive, spring-animated selection capsules, switches, appearance sliders, library cards and preview controls. Retained all wallpaper playback and theme features.
+Replaced colored glass materials with Apple's untinted clear Liquid Glass variant. Removed the blue tint from surfaces, selection capsules, switch and slider tracks, toolbar and neutral backgrounds. Selected capsules and switch thumbs follow the drag position continuously, grow subtly while moving and settle with a spring animation. Existing accessibility controls, custom colors and wallpaper features remain.
 
-Built and installed on Apple silicon; checked the host interface, animation-scope selectors, after-unlock choices, pause control and custom appearance. 76 focused core regressions passed on the UI redesign. Original imported wallpaper hashes were preserved.
+Compiled against the actual SwiftUI Glass.clear and interactive APIs in the macOS 27.3 SDK; signed the personal build and ran the focused core suite. The controls use Apple's rendering material with a custom sliding layout, not a claim of identical pixels or timing to every Apple control.
 
 ## Features
 

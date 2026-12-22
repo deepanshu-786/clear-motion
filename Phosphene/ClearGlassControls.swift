@@ -7,7 +7,6 @@ struct ClearGlassSelector<Value: Hashable>: View {
     let title: String
     @Binding var selection: Value
     let options: [(String, Value)]
-    let accent: Color
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var enabled
     @GestureState private var dragPosition: CGFloat? = nil
@@ -19,7 +18,7 @@ struct ClearGlassSelector<Value: Hashable>: View {
     }
     private func choose(_ value: Value) {
         guard enabled, selection != value else { return }
-        withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.78)) {
+        withAnimation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.82)) {
             selection = value
         }
     }
@@ -33,8 +32,7 @@ struct ClearGlassSelector<Value: Hashable>: View {
             let offset = dragPosition.map { min(max(inset, $0-width/2), max(inset, proxy.size.width-inset-width)) } ?? rest
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(.primary.opacity(0.065))
-                    .overlay { Capsule().strokeBorder(.primary.opacity(0.075), lineWidth: 0.7) }
+                    .fill(.primary.opacity(0.09))
 
                 // A single glass capsule travels continuously behind the text.
                 // Render the labels outside this container so the refraction
@@ -42,10 +40,11 @@ struct ClearGlassSelector<Value: Hashable>: View {
                 GlassEffectContainer(spacing: 5) {
                     Color.clear
                         .frame(width: max(1, width), height: height - inset * 2)
-                        .glassEffect(.regular.tint(accent.opacity(0.22)).interactive(), in: Capsule())
+                        .glassEffect(.clear.interactive(), in: Capsule())
+                        .scaleEffect(x: dragPosition == nil || reduceMotion ? 1 : 1.035, y: dragPosition == nil || reduceMotion ? 1 : 1.10)
                         .offset(x: offset)
-                        .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.78), value: current)
-                        .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.78), value: dragPosition == nil)
+                        .animation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.82), value: current)
+                        .animation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.82), value: dragPosition == nil)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .allowsHitTesting(false)
@@ -104,7 +103,6 @@ struct ClearGlassSelector<Value: Hashable>: View {
 struct ClearGlassToggle: View {
     let title: String
     @Binding var isOn: Bool
-    let accent: Color
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var enabled
     @GestureState private var drag: CGFloat? = nil
@@ -115,7 +113,7 @@ struct ClearGlassToggle: View {
 
     private func set(_ value: Bool) {
         guard enabled, isOn != value else { return }
-        withAnimation(reduceMotion ? nil : .spring(response: 0.33, dampingFraction: 0.76)) { isOn = value }
+        withAnimation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.82)) { isOn = value }
     }
 
     var body: some View {
@@ -127,15 +125,15 @@ struct ClearGlassToggle: View {
                 Spacer()
                 ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(isOn ? accent.opacity(0.63) : Color.secondary.opacity(0.18))
-                        .overlay { Capsule().strokeBorder(.primary.opacity(0.09), lineWidth: 0.7) }
+                        .fill(Color.primary.opacity(isOn ? 0.34 : 0.12))
 
                     Color.clear
                         .frame(width: thumb, height: thumb)
-                        .glassEffect(.regular.interactive(), in: Circle())
-                        .overlay { Circle().strokeBorder(.white.opacity(0.42), lineWidth: 0.6) }
+                        .glassEffect(.clear.interactive(), in: Circle())
+                        .scaleEffect(drag == nil || reduceMotion ? 1 : 1.10)
                         .offset(x: drag.map { min(max(1.5, $0-thumb/2), w-thumb-1.5) } ?? (isOn ? w-thumb-1.5 : 1.5))
-                        .animation(reduceMotion ? nil : .spring(response: 0.33, dampingFraction: 0.76), value: isOn)
+                        .animation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.82), value: isOn)
+                        .animation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.82), value: drag == nil)
                 }
                 .frame(width: w, height: h)
                 .contentShape(Capsule())
@@ -161,7 +159,6 @@ struct ClearGlassSlider: View {
     let title: String
     @Binding var value: Double
     let range: ClosedRange<Double>
-    let accent: Color
     var rainbow: Bool = false
     @Environment(\.isEnabled) private var enabled
 
@@ -194,13 +191,12 @@ struct ClearGlassSlider: View {
                             .frame(height: 14)
                     } else {
                         Capsule().fill(.primary.opacity(0.10)).frame(height: 10)
-                        Capsule().fill(accent.opacity(0.62))
+                        Capsule().fill(.primary.opacity(0.28))
                             .frame(width:max(0,travel*normalized+knob/2),height:10)
                     }
                     Color.clear
                         .frame(width:knob,height:knob)
-                        .glassEffect(.regular.interactive(), in: Circle())
-                        .overlay { Circle().strokeBorder(.white.opacity(0.40),lineWidth:0.6) }
+                        .glassEffect(.clear.interactive(), in: Circle())
                         .offset(x:travel*normalized)
                 }
                 .frame(maxHeight:.infinity,alignment:.center)

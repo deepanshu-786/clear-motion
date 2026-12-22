@@ -2,6 +2,12 @@
 
 Historical milestones were all built on 22 December 2026. The source archive was assembled later on the same date.
 
+## v1.9.2 — Untinted Liquid Glass and sliding controls
+
+Replaced colored glass materials with Apple's untinted clear Liquid Glass variant. Removed the blue tint from surfaces, selection capsules, switch and slider tracks, toolbar and neutral backgrounds. Selected capsules and switch thumbs follow the drag position continuously, grow subtly while moving and settle with a spring animation. Existing accessibility controls, custom colors and wallpaper features remain.
+
+Compiled against the actual SwiftUI Glass.clear and interactive APIs in the macOS 27.3 SDK; signed the personal build and ran the focused core suite. The controls use Apple's rendering material with a custom sliding layout, not a claim of identical pixels or timing to every Apple control.
+
 ## v1.9.1 — Native Liquid Glass controls
 
 Redesigned the user interface with native SwiftUI Liquid Glass and interactive, spring-animated selection capsules, switches, appearance sliders, library cards and preview controls. Retained all wallpaper playback and theme features.

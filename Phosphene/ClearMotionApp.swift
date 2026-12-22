@@ -52,7 +52,6 @@ private struct ClearMotionHome: View {
     }
     private var scheme: ColorScheme? { theme == "Dark" ? .dark : .light }
     private var custom: Bool { theme == "Custom" }
-    private var accent: Color { theme == "Dark" ? Color(red: 0.56, green: 0.76, blue: 1) : Color(red: 0.12, green: 0.39, blue: 0.78) }
     private var imageURL: URL {
         URL.applicationSupportDirectory.appendingPathComponent("ClearMotion", isDirectory: true).appendingPathComponent("appearance.png")
     }
@@ -84,6 +83,7 @@ private struct ClearMotionHome: View {
             themeBackground
                 .ignoresSafeArea()
         }
+        .tint(.primary)
         .preferredColorScheme(scheme)
         .sheet(isPresented: $appearance) { themeSheet }
         .onAppear { reload(); themeImage = NSImage(contentsOf: imageURL) }
@@ -112,9 +112,9 @@ private struct ClearMotionHome: View {
             HStack(alignment: .center, spacing: 13) {
                 Image(systemName: "film.stack")
                     .font(.system(size: 23, weight: .semibold))
-                    .foregroundStyle(accent)
+                    .foregroundStyle(.primary)
                     .frame(width: 54, height: 54)
-                    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18))
+                    .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 18))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Clear Motion").font(.system(size: 31, weight: .semibold))
@@ -129,9 +129,8 @@ private struct ClearMotionHome: View {
             GlassEffectContainer(spacing: 9) {
                 HStack(spacing: 10) {
                     Button("Import video", systemImage: "plus") { manager.openVideoChooser() }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.glass)
                         .buttonBorderShape(.capsule)
-                        .tint(accent)
                     Button("Set wallpaper", systemImage: "display") {
                         manager.autoSmoothing.prepare()
                         manager.library.openWallpaperSettings()
@@ -143,7 +142,7 @@ private struct ClearMotionHome: View {
                     Label("\(entries.count) videos", systemImage: "film")
                         .font(.callout.weight(.medium))
                         .padding(.horizontal, 13).padding(.vertical, 8)
-                        .glassEffect(.regular, in: Capsule())
+                        .glassEffect(.clear, in: Capsule())
                 }
                 .controlSize(.large)
             }
@@ -184,13 +183,13 @@ private struct ClearMotionHome: View {
                                     Spacer(minLength: 2)
                                     if selectedID == item.id {
                                         Image(systemName: "checkmark.circle.fill")
-                                            .font(.body.weight(.semibold)).foregroundStyle(accent)
+                                            .font(.body.weight(.semibold)).foregroundStyle(.primary)
                                     }
                                 }
                                 .padding(10)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .contentShape(RoundedRectangle(cornerRadius: 18))
-                                .glassEffect(selectedID == item.id ? .regular.tint(accent.opacity(0.22)).interactive() : .regular.interactive(),
+                                .glassEffect(.clear.interactive(),
                                              in: RoundedRectangle(cornerRadius: 18))
                             }.buttonStyle(.plain)
                                 .accessibilityAddTraits(selectedID == item.id ? .isSelected : [])
@@ -218,7 +217,7 @@ private struct ClearMotionHome: View {
                     Text("\(Int(selected.resolution.width)) × \(Int(selected.resolution.height))")
                         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                         .padding(.horizontal, 12).padding(.vertical, 6)
-                        .glassEffect(.regular, in: Capsule())
+                        .glassEffect(.clear, in: Capsule())
                 }
             }
             // Let the video occupy the available detail width, rather than the
@@ -285,9 +284,9 @@ private struct ClearMotionHome: View {
             Label(manager.prefsService.systemWallpaperIsOurs ? "Wallpaper active" : "No wallpaper selected",
                   systemImage: manager.prefsService.systemWallpaperIsOurs ? "checkmark.circle.fill" : "display")
                 .font(.caption.weight(.medium))
-                .foregroundStyle(manager.prefsService.systemWallpaperIsOurs ? accent : .secondary)
+                .foregroundStyle(manager.prefsService.systemWallpaperIsOurs ? Color.primary : Color.secondary)
                 .padding(.horizontal, 12).padding(.vertical, 7)
-                .glassEffect(.regular, in: Capsule())
+                .glassEffect(.clear, in: Capsule())
             Spacer()
             Text("No accounts or watermark.")
                 .font(.caption).foregroundStyle(.secondary)
@@ -311,7 +310,7 @@ private struct ClearMotionHome: View {
                                   startPoint: .topLeading, endPoint: .bottomTrailing).opacity(opacity)
                 }
             } else {
-                RadialGradient(colors: [accent.opacity(theme == "Dark" ? 0.18 : 0.11), .clear],
+                RadialGradient(colors: [Color.primary.opacity(theme == "Dark" ? 0.07 : 0.035), .clear],
                                center: .topTrailing, startRadius: 0, endRadius: 660)
             }
         }
@@ -340,11 +339,11 @@ private struct ClearMotionHome: View {
             Text("Animate on").font(.subheadline.weight(.medium))
             ClearGlassSelector(title: "Animate on", selection: Binding<String>(get: { prefs.animationScope }, set: { scope in
                 prefs.setAnimationOptions(scope: scope, freeze: prefs.freezeOnUnlock)
-            }), options: [("Both screens", "both"), ("Lock screen only", "lock"), ("Desktop only", "desktop")], accent: accent)
+            }), options: [("Both screens", "both"), ("Lock screen only", "lock"), ("Desktop only", "desktop")])
             Text("After unlock").font(.subheadline.weight(.medium))
             ClearGlassSelector(title: "After unlock", selection: Binding<Bool>(get: { prefs.alwaysPauseDesktop }, set: { freeze in
                 prefs.setAnimationOptions(scope: prefs.animationScope, freeze: freeze)
-            }), options: [("Play on unlock", false), ("Freeze on unlock", true)], accent: accent)
+            }), options: [("Play on unlock", false), ("Freeze on unlock", true)])
                 .disabled(prefs.animationScope != "both" || prefs.userPaused)
                 .help("Choose Both screens to change what happens after unlocking.")
             Text(prefs.userPaused ? "Wallpaper stays still on both screens." : prefs.animationScope == "desktop" ? "Animates on the desktop; holds still on the lock screen." : prefs.alwaysPauseDesktop ? "Animates while locked; gently slows to a still frame after unlock." : "Keeps playing after you unlock, on both screens.")
@@ -355,10 +354,10 @@ private struct ClearMotionHome: View {
         }
         .padding(17)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24))
+        .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 24))
     }
     private func glassSwitch(_ title: String, isOn: Binding<Bool>) -> some View {
-        ClearGlassToggle(title: title, isOn: isOn, accent: accent)
+        ClearGlassToggle(title: title, isOn: isOn)
     }
 
     @ViewBuilder private var smoothMotionControls: some View {
@@ -385,7 +384,7 @@ private struct ClearMotionHome: View {
             }
             .padding(.horizontal, 13).padding(.vertical, 9)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16))
+            .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 16))
         }
     }
 
@@ -393,9 +392,9 @@ private struct ClearMotionHome: View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 12) {
                 Image(systemName: "paintbrush.pointed.fill").font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(accent)
+                    .foregroundStyle(.primary)
                     .frame(width: 44, height: 44)
-                    .glassEffect(.regular, in: Circle())
+                    .glassEffect(.clear, in: Circle())
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Appearance").font(.title2.weight(.semibold))
@@ -406,11 +405,11 @@ private struct ClearMotionHome: View {
             VStack(alignment: .leading, spacing: 14) {
                 Text("Theme").font(.subheadline.weight(.medium))
                 ClearGlassSelector(title: "Theme", selection: $theme,
-                                   options: [("Light", "Light"), ("Dark", "Dark"), ("Custom", "Custom")], accent: accent)
+                                   options: [("Light", "Light"), ("Dark", "Dark"), ("Custom", "Custom")])
                 if custom {
                     Text("Background").font(.subheadline.weight(.medium))
                     ClearGlassSelector(title: "Background", selection: $background,
-                                       options: [("Gradient", "Gradient"), ("Solid", "Solid"), ("Photo", "Photo")], accent: accent)
+                                       options: [("Gradient", "Gradient"), ("Solid", "Solid"), ("Photo", "Photo")])
                     if background != "Photo" {
                         hueSlider("Start color", value: $startHue)
                         if background == "Gradient" { hueSlider("End color", value: $endHue) }
@@ -418,24 +417,24 @@ private struct ClearMotionHome: View {
                         Button("Choose background image…", systemImage: "photo") { choosePhoto() }
                             .buttonStyle(.glass).buttonBorderShape(.capsule)
                     }
-                    ClearGlassSlider(title: "Background intensity", value: $opacity, range: 0...0.45, accent: accent)
+                    ClearGlassSlider(title: "Background intensity", value: $opacity, range: 0...0.45)
                 }
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24))
+            .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 24))
             HStack {
                 Spacer()
                 Button("Done") { appearance = false }
-                    .buttonStyle(.glassProminent).buttonBorderShape(.capsule)
-                    .controlSize(.large).tint(accent).keyboardShortcut(.defaultAction)
+                    .buttonStyle(.glass).buttonBorderShape(.capsule)
+                    .controlSize(.large).keyboardShortcut(.defaultAction)
             }
         }.padding(24).frame(width: 460)
             .background { themeBackground }
     }
 
     private func hueSlider(_ title: String, value: Binding<Double>) -> some View {
-        ClearGlassSlider(title: title, value: value, range: 0...1, accent: accent, rainbow: true)
+        ClearGlassSlider(title: title, value: value, range: 0...1, rainbow: true)
     }
     private func choosePhoto() {
         let panel = NSOpenPanel()

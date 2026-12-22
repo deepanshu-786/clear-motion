@@ -108,7 +108,7 @@ private struct ClearMotionHome: View {
                                             in: RoundedRectangle(cornerRadius: 12))
                                 .contentShape(Rectangle())
                             }.buttonStyle(.plain)
-                                .contextMenu { Button("Delete wallpaper", role: .destructive) { pendingDelete = item }.disabled(manager.autoSmoothing.currentID == item.id) }
+                                .contextMenu { Button("Delete wallpaper", role: .destructive) { pendingDelete = item } }
                         }
                         if entries.isEmpty { Text("Your video library is empty.").foregroundStyle(.secondary).padding() }
                     }
@@ -135,7 +135,7 @@ private struct ClearMotionHome: View {
                         Spacer()
                         Button("Delete", systemImage: "trash") { pendingDelete = selected }
                             .buttonStyle(.borderless).foregroundStyle(.red)
-                            .disabled(selected == nil || manager.autoSmoothing.currentID == selectedID && selectedID != nil)
+                            .disabled(selected == nil)
                             .help("Move the selected imported wallpaper to Trash")
                     }
                     playbackControls
@@ -192,17 +192,19 @@ private struct ClearMotionHome: View {
             Button("Cancel", role: .cancel) { pendingDelete = nil }
             Button("Move to Trash", role: .destructive) { deleteWallpaper(entry) }
         } message: { entry in
-            Text("Remove “\(entry.name)” from Clear Motion? Its imported copy will move to Trash. The original video is untouched. If it is your active wallpaper, choose another in System Settings.")
+            Text("Remove “\(entry.name)” from Clear Motion? Its imported copy will move to Trash, and any generated smooth-motion copy will be removed automatically. The original video is untouched. If it is your active wallpaper, choose another in System Settings.")
         }
     }
     private func deleteWallpaper(_ entry: VideoDeploymentService.EntryInfo) {
         pendingDelete = nil
         if selectedID == entry.id { previewPlayer?.pause(); previewPlayer = nil }
         if desktop.isRunning { desktop.stop() }
+        manager.autoSmoothing.cancelForDeletion(entry.id)
         do {
-            try VideoDeploymentService.trashVideo(entryID: entry.id)
+            let cleaned = try VideoDeploymentService.trashVideo(entryID: entry.id)
             reload()
             preparePreview()
+            if !cleaned { failure = "Wallpaper moved to Trash, but some generated files could not be cleared. They remain in its Trash folder." }
         } catch {
             failure = "Could not remove the wallpaper: \(error.localizedDescription)"
             preparePreview()

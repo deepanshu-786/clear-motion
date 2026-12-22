@@ -560,6 +560,7 @@ final class LibraryStore {
                 if let record = deletion.pairs[entry.id]?.saved {
                     try VideoDeploymentService.removePair(record)
                 } else {
+                    manager.autoSmoothing.cancelForDeletion(entry.id)
                     try VideoDeploymentService.removeVideo(entryID: entry.id)
                 }
                 videoSelection.remove(entry.id)

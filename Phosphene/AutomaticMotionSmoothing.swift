@@ -13,6 +13,7 @@ final class AutomaticMotionSmoothing {
     private(set) var progress = 0.0
     private(set) var failedIDs: Set<String> = []
     @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var restartAfterCancellation = false
     private let prefs: WallpaperPrefsService
 
     init(prefs: WallpaperPrefsService) { self.prefs = prefs }
@@ -22,19 +23,34 @@ final class AutomaticMotionSmoothing {
                                       resolution: entry.resolution, sourceIsHDR: entry.sourceIsHDR)
     }
 
+    /// The confirmed delete runs synchronously on the same actor. Cancel any
+    /// pending encoder before removing the source; its defer removes the temporary
+    /// output and its cancellation/identity checks prevent republishing the cache.
+    func cancelForDeletion(_ id: String) {
+        guard currentID == id else { return }
+        restartAfterCancellation = true
+        task?.cancel()
+    }
+
     /// On startup and after imports, prepare every eligible original. This makes
     /// wallpapers ready even when the app is later closed and selected in Settings.
     func prepare() {
         guard task == nil, VTLowLatencyFrameInterpolationConfiguration.isSupported else { return }
         task = Task { [weak self] in
             guard let self else { return }
-            defer { task = nil; currentID = nil; progress = 0 }
+            defer {
+                task = nil; currentID = nil; progress = 0
+                if restartAfterCancellation {
+                    restartAfterCancellation = false
+                    prepare()
+                }
+            }
             while !Task.isCancelled {
                 let entries = VideoDeploymentService.listEntries()
                 let eligible = entries.filter {
                     MotionSmoothingPlan.shouldPrepare(fps: $0.fps, duration: $0.duration,
                         resolution: $0.resolution, sourceIsHDR: $0.sourceIsHDR,
-                        hasSmoothCopy: $0.variants?.contains(where: { $0.motionInterpolated == true }) == true,
+                        hasSmoothCopy: hasSmoothFile($0),
                         failed: failedIDs.contains($0.id))
                 }
                 guard let entry = eligible.first(where: { $0.id == prefs.currentVideoID })
@@ -48,6 +64,10 @@ final class AutomaticMotionSmoothing {
                     VideoWorkGate.shared.endWork()
                     return
                 } catch {
+                    if Task.isCancelled {
+                        VideoWorkGate.shared.endWork()
+                        return
+                    }
                     // Fall back quietly, without prompting or retrying the same
                     // failed video endlessly. A new app launch can retry once.
                     failedIDs.insert(entry.id)
@@ -57,6 +77,13 @@ final class AutomaticMotionSmoothing {
                 currentID = nil
                 progress = 0
             }
+        }
+    }
+
+    private func hasSmoothFile(_ entry: VideoDeploymentService.EntryInfo) -> Bool {
+        let directory = VideoDeploymentService.videoURL(for: entry).deletingLastPathComponent()
+        return (entry.variants ?? []).contains {
+            $0.motionInterpolated == true && $0.isAvailable(in: directory, library: VideoDeploymentService.videosFolderURL)
         }
     }
 

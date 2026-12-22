@@ -2,6 +2,12 @@
 
 Historical milestones were all built on 22 December 2026. The source archive was assembled later on the same date.
 
+## v1.7 — Automatic storage cleanup
+
+Confirmed deletion cancels pending interpolation, discards reproducible smoothed copies, and keeps the imported source recoverable in Trash.
+
+75 tests passed, including real macOS Trash cleanup on synthetic files.
+
 ## v1.6 — Automatic motion preparation
 
 Moved interpolation into an automatic app-lifetime background queue; included lower-frame-rate clips and safe fallbacks. Removed the manual smoothing button.

@@ -462,15 +462,33 @@ enum VideoDeploymentService {
         notifyExtensionLibraryChanged()
     }
 
-    /// Move only the imported library copy to Trash, never the original file.
-    static func trashVideo(entryID: String) throws {
+    /// Recover the imported original from Trash if needed; discard only the
+    /// reproducible interpolated cache so its storage is released immediately.
+    @discardableResult
+    static func trashVideo(entryID: String) throws -> Bool {
         guard let dir = validatedEntryDir(entryID) else { throw CocoaError(.fileWriteInvalidFileName) }
-        try AppearancePair.withLibraryLock(in: videosFolderURL) {
+        let outcome = try AppearancePair.withLibraryLock(in: videosFolderURL) {
             try AppearancePair.requireSingle(entryID, in: videosFolderURL)
-            // No result pointer is passed; Foundation moves the validated URL to Trash.
-            try unsafe FileManager.default.trashItem(at: dir, resultingItemURL: nil)
+            var entry = try readEntry(entryID, in: dir, matching: nil)
+            let result = try MotionCacheCleanup.trashLibraryCopy(dir, originalFilename: entry.filename, variants: entry.variants ?? [])
+            var cleaned = !result.warnings
+            // If the user restores the folder, it must not refer to a discarded cache.
+            if let trashed = result.trashedDirectory, !result.removed.isEmpty {
+                entry.variants = (entry.variants ?? []).filter { !result.removed.contains($0.filename) }
+                do {
+                    let metadata = trashed.appendingPathComponent("metadata.json")
+                    guard PathSafety.contained(metadata, in: trashed), PathSafety.isItem(at: metadata, ofType: .typeRegular) else {
+                        throw CocoaError(.fileWriteInvalidFileName)
+                    }
+                    try JSONEncoder().encode(entry).write(to: metadata, options: .atomic)
+                } catch {
+                    cleaned = false
+                }
+            }
+            return cleaned
         }
         notifyExtensionLibraryChanged()
+        return outcome
     }
 
     /// Resolve an entry's directory only when `entryID` is a valid UUID and the

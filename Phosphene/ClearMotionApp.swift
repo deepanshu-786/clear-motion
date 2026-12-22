@@ -1,0 +1,301 @@
+import AppKit
+import AVKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// The custom user interface, separate from the embedded wallpaper engine.
+@MainActor
+struct ClearMotionApp: App {
+    @State private var manager = PhospheneManager()
+    @State private var desktop = DesktopFallback()
+    var body: some Scene {
+        WindowGroup("Clear Motion") {
+            ClearMotionHome(manager: manager, desktop: desktop)
+                .onOpenURL { url in
+                    guard url.scheme == "clearmotion" else { return }
+                    if url.host == "add-video" { manager.openVideoChooser() }
+                    NSApp.activate()
+                }
+        }
+        .defaultSize(width: 820, height: 680)
+        MenuBarExtra("Clear Motion", systemImage: "film") {
+            Button("Open Wallpaper Settings") {
+                manager.library.openWallpaperSettings()
+            }
+            Button("Import Video…") { manager.openVideoChooser() }
+            if desktop.isRunning { Button("Stop desktop-only wallpaper") { desktop.stop() } }
+            Divider()
+            Button("Quit Clear Motion") { NSApp.terminate(nil) }
+        }
+    }
+}
+
+@MainActor
+private struct ClearMotionHome: View {
+    let manager: PhospheneManager
+    let desktop: DesktopFallback
+    @AppStorage("clearMotion.theme") private var theme = "Light"
+    @AppStorage("clearMotion.startHue") private var startHue = 0.60
+    @AppStorage("clearMotion.endHue") private var endHue = 0.12
+    @AppStorage("clearMotion.opacity") private var opacity = 0.18
+    @AppStorage("clearMotion.background") private var background = "Gradient"
+    @State private var entries: [VideoDeploymentService.EntryInfo] = []
+    @State private var selectedID: String?
+    @State private var previewPlayer: AVPlayer?
+    @State private var themeImage: NSImage?
+    @State private var appearance = false
+    @State private var failure: String?
+    private var selected: VideoDeploymentService.EntryInfo? {
+        entries.first { $0.id == selectedID }
+    }
+    private var scheme: ColorScheme? { theme == "Dark" ? .dark : .light }
+    private var custom: Bool { theme == "Custom" }
+    private var accent: Color { theme == "Dark" ? Color(red: 0.60, green: 0.76, blue: 1) : Color(red: 0.07, green: 0.26, blue: 0.53) }
+    private var imageURL: URL {
+        URL.applicationSupportDirectory.appendingPathComponent("ClearMotion", isDirectory: true).appendingPathComponent("appearance.png")
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Clear Motion").font(.system(size: 31, weight: .semibold))
+                    Text("Your space, in motion.").foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Appearance", systemImage: "paintbrush") { appearance.toggle() }
+                    .buttonStyle(.borderless)
+            }
+            Divider()
+            HStack(spacing: 14) {
+                Button("Import video", systemImage: "plus") { manager.openVideoChooser() }
+                    .buttonStyle(.borderedProminent).tint(accent)
+                Button("Set wallpaper", systemImage: "display") {
+                    manager.library.openWallpaperSettings()
+                }
+                Spacer()
+                Text("\(entries.count) videos").foregroundStyle(.secondary)
+            }
+            Text("Import a video, preview it, then select it under Clear Motion in macOS Wallpaper settings.")
+                .font(.callout).foregroundStyle(.secondary)
+            HStack(alignment: .top, spacing: 18) {
+                ScrollView {
+                    VStack(spacing: 10) {
+                        ForEach(entries, id: \.id) { item in
+                            Button {
+                                selectedID = item.id
+                            } label: {
+                                HStack {
+                                    if let url = VideoDeploymentService.thumbnailURL(for: item.id),
+                                       let thumbnail = NSImage(contentsOf: url) {
+                                        Image(nsImage: thumbnail).resizable().scaledToFill()
+                                            .frame(width: 88, height: 50).clipped()
+                                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                                    } else {
+                                        Image(systemName: "film").frame(width: 88, height: 50)
+                                    }
+                                    VStack(alignment: .leading) {
+                                        Text(item.name).lineLimit(1)
+                                        Text("\(Int(item.resolution.width)) × \(Int(item.resolution.height))")
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    if selectedID == item.id { Image(systemName: "checkmark.circle.fill").foregroundStyle(accent) }
+                                }
+                                .padding(7)
+                                .background(selectedID == item.id ? accent.opacity(0.12) : .clear,
+                                            in: RoundedRectangle(cornerRadius: 12))
+                                .contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                        }
+                        if entries.isEmpty { Text("Your video library is empty.").foregroundStyle(.secondary).padding() }
+                    }
+                }.frame(minWidth: 230, idealWidth: 280, maxWidth: 320)
+                VStack(alignment: .leading, spacing: 12) {
+                    if let player = previewPlayer {
+                        VideoPlayer(player: player).aspectRatio(16/9, contentMode: .fit)
+                            .clipShape(RoundedRectangle(cornerRadius: 16))
+                    } else {
+                        RoundedRectangle(cornerRadius: 16).fill(.secondary.opacity(0.10))
+                            .aspectRatio(16/9, contentMode: .fit)
+                            .overlay { Image(systemName: "play.rectangle").font(.system(size: 42)).foregroundStyle(.secondary) }
+                    }
+                    Text(selected?.name ?? "Select a video to preview").font(.headline)
+                    playbackControls
+                    Button(desktop.isRunning ? "Stop desktop-only mode" : "Desktop-only compatibility mode", systemImage: "desktopcomputer") {
+                        if desktop.isRunning { desktop.stop() }
+                        else if let selected { desktop.start(url: VideoDeploymentService.videoURL(for: selected)) }
+                    }.disabled(selected == nil && !desktop.isRunning)
+                    Text("Compatibility mode runs behind desktop icons while Clear Motion is open. It cannot animate the secure lock screen.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                    Text(manager.prefsService.systemWallpaperIsOurs ? "Clear Motion is selected in System Settings." : "No Clear Motion wallpaper is selected yet.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                }
+            }
+            Spacer(minLength: 0)
+            Divider()
+            Text("No accounts or watermark. Native lock-screen animation depends on macOS compatibility.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(26)
+        .frame(minWidth: 700, minHeight: 530)
+        .background {
+            if custom {
+                if background == "Photo", let themeImage {
+                    GeometryReader { geo in
+                        Image(nsImage: themeImage).resizable().scaledToFill()
+                            .frame(width: geo.size.width, height: geo.size.height)
+                            .clipped().opacity(opacity)
+                    }
+                } else {
+                    LinearGradient(colors: [Color(hue: startHue, saturation: 0.45, brightness: 1),
+                                            Color(hue: background == "Solid" ? startHue : endHue, saturation: 0.45, brightness: 1)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing).opacity(opacity)
+                }
+            }
+        }
+        .preferredColorScheme(scheme)
+        .sheet(isPresented: $appearance) { themeSheet }
+        .onAppear { reload(); themeImage = NSImage(contentsOf: imageURL) }
+        .onDisappear { previewPlayer?.pause() }
+        .onChange(of: selectedID) { _, _ in preparePreview() }
+        .onReceive(NotificationCenter.default.publisher(for: VideoDeploymentService.libraryChangedNotification)) { _ in reload() }
+        .alert("Appearance", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+            Button("OK") { failure = nil }
+        } message: { Text(failure ?? "") }
+    }
+    private var playbackControls: some View {
+        @Bindable var prefs = manager.prefsService
+        return VStack(alignment: .leading, spacing: 9) {
+            Text("Playback").font(.subheadline.weight(.semibold))
+            Picker("Playback", selection: Binding<Int>(get: {
+                prefs.userPaused ? 2 : prefs.alwaysPauseDesktop ? 1 : 0
+            }, set: { mode in
+                prefs.userPaused = mode == 2
+                prefs.alwaysPauseDesktop = mode == 1
+            })) {
+                Text("Desktop + Lock").tag(0)
+                Text("Lock only").tag(1)
+                Text("Paused").tag(2)
+            }.pickerStyle(.segmented).labelsHidden()
+            Toggle("Pause when desktop is covered", isOn: $prefs.pauseWhenOccluded)
+        }
+    }
+    private var themeSheet: some View {
+        VStack(alignment: .leading, spacing: 15) {
+            Text("Appearance").font(.title2.weight(.semibold))
+            Picker("Theme", selection: $theme) {
+                ForEach(["Light", "Dark", "Custom"], id: \.self) { Text($0).tag($0) }
+            }.pickerStyle(.segmented)
+            if custom {
+                Picker("Background", selection: $background) {
+                    Text("Gradient").tag("Gradient")
+                    Text("Solid").tag("Solid")
+                    Text("Photo").tag("Photo")
+                }.pickerStyle(.segmented)
+                if background != "Photo" {
+                    hueSlider("Start color", value: $startHue)
+                    if background == "Gradient" { hueSlider("End color", value: $endHue) }
+                } else {
+                    Button("Choose background image…") { choosePhoto() }
+                }
+                Slider(value: $opacity, in: 0...0.45) { Text("Background intensity") }
+            }
+            HStack { Spacer(); Button("Done") { appearance = false }.keyboardShortcut(.defaultAction) }
+        }.padding(24).frame(width: 430)
+    }
+    private func hueSlider(_ title: String, value: Binding<Double>) -> some View {
+        VStack(alignment: .leading) {
+            Text(title)
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    LinearGradient(colors: (0...12).map { Color(hue: Double($0)/12, saturation: 1, brightness: 1) }, startPoint: .leading, endPoint: .trailing)
+                        .clipShape(Capsule())
+                    Circle().fill(.white).overlay { Circle().strokeBorder(.black.opacity(0.22), lineWidth: 1) }
+                        .frame(width: 18, height: 18).offset(x: max(0, proxy.size.width - 18) * value.wrappedValue)
+                }
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+                    value.wrappedValue = min(max(drag.location.x / max(1, proxy.size.width), 0), 1)
+                })
+                .accessibilityHidden(true)
+            }.frame(height: 20)
+            Slider(value: value, in: 0...1) { Text(title) }
+        }
+    }
+    private func choosePhoto() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        guard panel.runModal() == .OK, let url = panel.url,
+              let image = NSImage(contentsOf: url),
+              let tiff = image.tiffRepresentation,
+              let decoded = NSBitmapImageRep(data: tiff),
+              let png = decoded.representation(using: .png, properties: [:]) else { return }
+        do {
+            try FileManager.default.createDirectory(at: imageURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try png.write(to: imageURL, options: .atomic)
+            themeImage = image
+        } catch { failure = error.localizedDescription }
+    }
+    private func reload() {
+        entries = VideoDeploymentService.listEntries()
+        if !entries.contains(where: { $0.id == selectedID }) { selectedID = entries.first?.id }
+    }
+    private func preparePreview() {
+        previewPlayer?.pause()
+        previewPlayer = selected.map { AVPlayer(url: VideoDeploymentService.videoURL(for: $0)) }
+        previewPlayer?.isMuted = true
+    }
+}
+
+
+/// Public-API alternative when the private native extension is unavailable.
+/// It creates noninteractive windows behind desktop icons; it never modifies
+/// system wallpaper files or attempts to cover the secure lock screen.
+@MainActor
+@Observable
+private final class DesktopFallback {
+    private struct Session {
+        let window: NSWindow
+        let player: AVQueuePlayer
+        let looper: AVPlayerLooper
+    }
+    private var sessions: [Session] = []
+    var isRunning: Bool { !sessions.isEmpty }
+    func start(url: URL) {
+        stop()
+        for screen in NSScreen.screens {
+            let window = NSWindow(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false, screen: screen)
+            window.setFrame(screen.frame, display: true)
+            window.isReleasedWhenClosed = false
+            window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) + 1)
+            window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+            window.ignoresMouseEvents = true
+            window.hasShadow = false
+            window.backgroundColor = .black
+            let player = AVQueuePlayer()
+            player.isMuted = true
+            let looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: url))
+            let view = NSView(frame: NSRect(origin: .zero, size: screen.frame.size))
+            view.wantsLayer = true
+            let layer = AVPlayerLayer(player: player)
+            layer.frame = view.bounds
+            layer.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
+            layer.videoGravity = .resizeAspectFill
+            view.layer?.addSublayer(layer)
+            window.contentView = view
+            window.orderBack(nil)
+            player.play()
+            sessions.append(Session(window: window, player: player, looper: looper))
+        }
+    }
+    func stop() {
+        for session in sessions {
+            session.player.pause()
+            session.looper.disableLooping()
+            session.window.orderOut(nil)
+            session.window.close()
+        }
+        sessions.removeAll()
+    }
+}

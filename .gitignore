@@ -1,0 +1,27 @@
+# macOS / Xcode
+.DS_Store
+._*
+__MACOSX/
+xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+.build/
+Packages/
+*.app
+*.dmg
+*.dSYM
+*.xcarchive
+*.zip
+# private material
+.env
+.env.*
+Secrets.plist
+*.p12
+*.pem
+*.key
+*.mobileprovision
+*.cer
+*.log
+user-media/
+# resolved dependency versions are intentionally tracked

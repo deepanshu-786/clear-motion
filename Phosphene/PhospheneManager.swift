@@ -54,6 +54,7 @@ final class PhospheneManager {
     // MARK: - Services
 
     let prefsService = WallpaperPrefsService.shared
+    let autoSmoothing = AutomaticMotionSmoothing(prefs: WallpaperPrefsService.shared)
     let occlusionMonitor = OcclusionMonitor()
     /// Wallpaper Engine downloads and the queue that turns them into videos.
     let workshop = WorkshopLibrary()
@@ -97,7 +98,7 @@ final class PhospheneManager {
         // Always on: the fullscreen-app pause needs it regardless of the
         // "Pause When Hidden" setting, which only gates the occlusion tier.
         occlusionMonitor.startMonitoring()
-
+        autoSmoothing.prepare()
     }
 
     // MARK: - Library Actions
@@ -135,6 +136,7 @@ final class PhospheneManager {
             NSApp.activate()
             alert.runModal()
         }
+        autoSmoothing.prepare()
     }
 
     private func reportLibraryError(_ error: any Error, title: String) {
@@ -239,6 +241,7 @@ final class PhospheneManager {
             }
             if changed {
                 VideoDeploymentService.notifyExtensionLibraryChanged()
+                autoSmoothing.prepare()
             }
         }
     }

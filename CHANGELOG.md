@@ -2,6 +2,12 @@
 
 Historical milestones were all built on 22 December 2026. The source archive was assembled later on the same date.
 
+## v1.6 — Automatic motion preparation
+
+Moved interpolation into an automatic app-lifetime background queue; included lower-frame-rate clips and safe fallbacks. Removed the manual smoothing button.
+
+72 regression checks passed; actual 15 fps sample produced 120 fps output. Not every codec, resolution or HDR clip is supported.
+
 ## v1.5 — Motion interpolation
 
 Added optional local Apple VideoToolbox interpolation to roughly 120 fps; shortened and revised the easing curve to reduce the near-zero-rate tail.

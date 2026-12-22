@@ -46,9 +46,6 @@ private struct ClearMotionHome: View {
     @State private var appearance = false
     @State private var failure: String?
     @State private var pendingDelete: VideoDeploymentService.EntryInfo?
-    @State private var smoothingTask: Task<Void, Never>?
-    @State private var smoothingProgress = 0.0
-    @State private var smoothingID: String?
     private var selected: VideoDeploymentService.EntryInfo? {
         entries.first { $0.id == selectedID }
     }
@@ -74,6 +71,7 @@ private struct ClearMotionHome: View {
                 Button("Import video", systemImage: "plus") { manager.openVideoChooser() }
                     .buttonStyle(.borderedProminent).tint(accent)
                 Button("Set wallpaper", systemImage: "display") {
+                    manager.autoSmoothing.prepare()
                     manager.library.openWallpaperSettings()
                 }
                 Spacer()
@@ -110,7 +108,7 @@ private struct ClearMotionHome: View {
                                             in: RoundedRectangle(cornerRadius: 12))
                                 .contentShape(Rectangle())
                             }.buttonStyle(.plain)
-                                .contextMenu { Button("Delete wallpaper", role: .destructive) { pendingDelete = item } }
+                                .contextMenu { Button("Delete wallpaper", role: .destructive) { pendingDelete = item }.disabled(manager.autoSmoothing.currentID == item.id) }
                         }
                         if entries.isEmpty { Text("Your video library is empty.").foregroundStyle(.secondary).padding() }
                     }
@@ -137,7 +135,7 @@ private struct ClearMotionHome: View {
                         Spacer()
                         Button("Delete", systemImage: "trash") { pendingDelete = selected }
                             .buttonStyle(.borderless).foregroundStyle(.red)
-                            .disabled(selected == nil || smoothingID == selectedID && smoothingID != nil)
+                            .disabled(selected == nil || manager.autoSmoothing.currentID == selectedID && selectedID != nil)
                             .help("Move the selected imported wallpaper to Trash")
                     }
                     playbackControls
@@ -180,7 +178,13 @@ private struct ClearMotionHome: View {
         .onAppear { reload(); themeImage = NSImage(contentsOf: imageURL) }
         .onDisappear { previewPlayer?.pause() }
         .onChange(of: selectedID) { _, _ in preparePreview() }
-        .onReceive(NotificationCenter.default.publisher(for: VideoDeploymentService.libraryChangedNotification)) { _ in reload() }
+        .onReceive(NotificationCenter.default.publisher(for: VideoDeploymentService.libraryChangedNotification)) { _ in
+            let before = selected?.variants
+            reload()
+            if before != selected?.variants { preparePreview() }
+            manager.autoSmoothing.prepare()
+        }
+        .onChange(of: manager.prefsService.currentVideoID) { _, _ in manager.autoSmoothing.prepare() }
         .alert("Clear Motion", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
             Button("OK") { failure = nil }
         } message: { Text(failure ?? "") }
@@ -233,87 +237,22 @@ private struct ClearMotionHome: View {
     @ViewBuilder private var smoothMotionControls: some View {
         if let entry = selected {
             VStack(alignment: .leading, spacing: 5) {
-                if smoothingID != nil {
-                    HStack {
-                        ProgressView(value: smoothingProgress)
-                        Button("Cancel") { smoothingTask?.cancel() }
-                    }
-                    Text("Generating smoother motion locally…").font(.caption).foregroundStyle(.secondary)
+                if manager.autoSmoothing.currentID == entry.id {
+                    ProgressView(value: manager.autoSmoothing.progress)
+                    Text("Preparing smoother motion automatically…")
+                        .font(.caption).foregroundStyle(.secondary)
                 } else if let smooth = entry.variants?.first(where: { $0.motionInterpolated == true }) {
-                    HStack {
-                        Label("Smooth motion · \(smooth.fps) fps", systemImage: "checkmark.circle.fill")
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Button("Remove smoothing") { removeSmoothing(entry) }.buttonStyle(.borderless)
-                    }
-                    Text("Extra frames reduce stutter during slowdown. Uses more storage and power.")
-                        .font(.caption2).foregroundStyle(.secondary)
+                    Label("Smooth motion · \(smooth.fps) fps", systemImage: "checkmark.circle.fill")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else if manager.autoSmoothing.failedIDs.contains(entry.id) {
+                    Text("Original playback · smoothing unavailable").font(.caption).foregroundStyle(.secondary)
+                } else if manager.autoSmoothing.isEligible(entry) {
+                    Text("Automatic smoothing · queued").font(.caption).foregroundStyle(.secondary)
                 } else {
-                    Button("Smooth motion", systemImage: "sparkles.tv") { generateSmoothing(entry) }
-                        .disabled(entry.sourceIsHDR != false || entry.duration > 120 || entry.fps < 23 || entry.fps > 61
-                                  || entry.resolution.width * entry.resolution.height > 1920 * 1080)
-                    Text("Generate up to 120 fps locally for smoother slowing and playback. Your original stays unchanged.")
-                        .font(.caption2).foregroundStyle(.secondary)
+                    Text("Original playback").font(.caption).foregroundStyle(.secondary)
                 }
             }
         }
-    }
-
-    private func generateSmoothing(_ entry: VideoDeploymentService.EntryInfo) {
-        guard smoothingTask == nil else { return }
-        smoothingID = entry.id
-        smoothingProgress = 0
-        smoothingTask = Task {
-            let fm = FileManager.default
-            let folder = fm.temporaryDirectory.appendingPathComponent("clear-motion-smooth-" + UUID().uuidString, isDirectory: true)
-            defer {
-                try? fm.removeItem(at: folder)
-                smoothingTask = nil
-                smoothingID = nil
-                reload()
-            }
-            do {
-                try fm.createDirectory(at: folder, withIntermediateDirectories: false)
-                let source = VideoDeploymentService.videoURL(for: entry)
-                guard let identity = FileIdentity(of: source) else { throw SmoothMotionService.Failure.reader }
-                let output = folder.appendingPathComponent("motion_smooth_120fps.mp4")
-                let result = try await SmoothMotionService.convert(source: source, destination: output) { progress in
-                    smoothingProgress = progress
-                }
-                try Task.checkCancellation()
-                guard let refreshed = VideoDeploymentService.listEntries().first(where: { $0.id == entry.id }),
-                      FileIdentity(of: VideoDeploymentService.videoURL(for: refreshed)) == identity
-                else { throw SmoothMotionService.Failure.reader }
-                let retained = (refreshed.variants ?? []).filter { $0.motionInterpolated != true }.map {
-                    (url: source.deletingLastPathComponent().appendingPathComponent($0.filename), variant: $0)
-                }
-                let variant = VideoVariant(filename: output.lastPathComponent, fps: result.fps, resolution: result.resolution, isHDR: false, motionInterpolated: true)
-                try VideoDeploymentService.deployVariants(entryID: refreshed.id, source: identity, sourceIsHDR: false,
-                                                          variants: retained + [(url: output, variant: variant)])
-                reload()
-                preparePreview()
-            } catch is CancellationError {
-                // The temporary copy is removed; the published source stays untouched.
-            } catch {
-                failure = "Could not smooth this video: \(error.localizedDescription)"
-            }
-        }
-    }
-
-    private func removeSmoothing(_ entry: VideoDeploymentService.EntryInfo) {
-        do {
-            let retained = (entry.variants ?? []).filter { $0.motionInterpolated != true }
-            if retained.isEmpty {
-                try VideoDeploymentService.removeVariants(entryID: entry.id)
-            } else {
-                let source = VideoDeploymentService.videoURL(for: entry)
-                guard let identity = FileIdentity(of: source) else { throw SmoothMotionService.Failure.reader }
-                try VideoDeploymentService.deployVariants(entryID: entry.id, source: identity, sourceIsHDR: false,
-                    variants: retained.map { (url: source.deletingLastPathComponent().appendingPathComponent($0.filename), variant: $0) })
-            }
-            reload()
-            preparePreview()
-        } catch { failure = error.localizedDescription }
     }
 
     private var themeSheet: some View {

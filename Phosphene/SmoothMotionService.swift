@@ -15,7 +15,7 @@ nonisolated enum SmoothMotionService {
         case unsupported, reader, writer, interpolation, invalidResult
         var errorDescription: String? {
             switch self {
-            case .unsupported: "Motion smoothing requires a supported SDR video, 24–60 fps, up to 1920 × 1920 and two minutes."
+            case .unsupported: "Motion smoothing requires a supported SDR video, 8–60 fps, up to 4K and two minutes."
             case .reader: "Could not decode this video."
             case .writer: "Could not encode the smoother copy."
             case .interpolation: "The Mac could not interpolate this clip."
@@ -35,17 +35,23 @@ nonisolated enum SmoothMotionService {
         let duration = try await asset.load(.duration)
         let transform = try await track.load(.preferredTransform)
         let width = Int(size.width.rounded()), height = Int(size.height.rounded())
-        guard fps >= 23, fps <= 61, duration.seconds > 0, duration.seconds <= 120,
-              width >= 16, height >= 16, width <= 1920, height <= 1920,
-              width * height <= 1920 * 1080, width.isMultiple(of: 2), height.isMultiple(of: 2),
-              !(try await track.load(.mediaCharacteristics)).contains(.containsHDRVideo),
+        let isHDR = (try await track.load(.mediaCharacteristics)).contains(.containsHDRVideo)
+        guard MotionSmoothingPlan.canPrepare(fps: fps, duration: duration.seconds, resolution: size, sourceIsHDR: isHDR),
+              let desiredFactor = MotionSmoothingPlan.factor(for: fps),
               VTLowLatencyFrameInterpolationConfiguration.isSupported else { throw Failure.unsupported }
-        let factor = fps >= 46 ? 2 : 4
+        // Choose the highest supported factor for this clip, with conservative
+        // fallback if a future processor has a different resolution/factor limit.
+        let choices = [(8, 3), (4, 2), (2, 1)].filter { $0.0 <= desiredFactor }
+        var configured: (Int, VTLowLatencyFrameInterpolationConfiguration)?
+        for (factor, levels) in choices {
+            if let found = VTLowLatencyFrameInterpolationConfiguration(frameWidth: width, frameHeight: height, numberOfInterpolatedFrames: levels) {
+                configured = (factor, found)
+                break
+            }
+        }
+        guard let (factor, config) = configured else { throw Failure.unsupported }
         let targetFPS = Int((fps * Double(factor)).rounded())
-        let phases: [Float] = factor == 2 ? [0.5] : [0.25, 0.5, 0.75]
-        guard let config = VTLowLatencyFrameInterpolationConfiguration(
-            frameWidth: width, frameHeight: height, numberOfInterpolatedFrames: factor == 2 ? 1 : 2
-        ) else { throw Failure.unsupported }
+        let phases = (1..<factor).map { Float($0) / Float(factor) }
         let processor = VTFrameProcessor()
         try processor.startSession(configuration: config)
         defer { processor.endSession() }

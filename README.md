@@ -4,15 +4,15 @@
 
 A native macOS video wallpaper experiment with a minimal SwiftUI interface. Clear Motion is a customized derivative of [Phosphene](https://github.com/kageroumado/phosphene), whose native wallpaper engine is MIT-licensed.
 
-**Source snapshot:** v1.5 · Motion interpolation · macOS 26+ · Apple silicon personal build.
+**Source snapshot:** v1.6 · Automatic motion preparation · macOS 26+ · Apple silicon personal build.
 
 > Experimental project. Native lock-screen integration uses undocumented macOS APIs and may break with system updates. Not affiliated with Apple.
 
 ## This version
 
-Added optional local Apple VideoToolbox interpolation to roughly 120 fps; shortened and revised the easing curve to reduce the near-zero-rate tail.
+Moved interpolation into an automatic app-lifetime background queue; included lower-frame-rate clips and safe fallbacks. Removed the manual smoothing button.
 
-69 regression checks passed; a local playback benchmark on the test Mac measured p95 frame gaps around 113 ms before and 24 ms after. Not an Apple-equivalence benchmark.
+72 regression checks passed; actual 15 fps sample produced 120 fps output. Not every codec, resolution or HDR clip is supported.
 
 ## Build
 

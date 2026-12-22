@@ -338,10 +338,14 @@ nonisolated enum PlaybackReducer {
             screenSaverIsOurs: prefs.screenSaverIsOurs,
             power: state.power,
         )
+        // Only a visible, otherwise playable desktop may coast to a stop. A manual
+        // pause, occlusion, critical power or suspended activity must still cut.
+        let canCoast = lockOnlyDesktop && policy != .paused && surface.role == .desktop && surface.activity == .active
         return SurfaceTarget(
-            policy: (lockOnlyDesktop || desktopOnlyLock) ? .paused : policy, ramps: surface.ramps && !lockOnlyDesktop && !desktopOnlyLock, hdrMode: prefs.hdrMode,
+            policy: (lockOnlyDesktop || desktopOnlyLock) ? .paused : policy,
+            ramps: surface.ramps && !desktopOnlyLock && (!lockOnlyDesktop || canCoast), hdrMode: prefs.hdrMode,
             frameMatchedTransitions: prefs.frameMatchedTransitions, wantsDark: wantsDark,
-            allowsSelectionPlayback: lockOnlyDesktop && policy != .paused && surface.role == .desktop && surface.activity == .active,
+            allowsSelectionPlayback: canCoast,
         )
     }
 
@@ -415,7 +419,7 @@ private nonisolated extension PlaybackState {
     /// only while the surface is active: a suspended surface cuts.
     mutating func update(_ key: SurfaceKey?, mode: PresentationMode, activity: ActivityState) {
         let affected = key.map { [$0] } ?? Array(surfaces.keys)
-        let rampsPresentation = prefs.alwaysPauseDesktop && activity == .active && mode != .default
+        let rampsPresentation = prefs.alwaysPauseDesktop && activity == .active
         for key in affected {
             guard var surface = surfaces[key] else { continue }
             surface.ramps = rampsPresentation && surface.mode != mode
@@ -430,7 +434,7 @@ private nonisolated extension PlaybackState {
         screenLocked = locked
         unlockedSinceLock = !locked
         let lockScreenOnly = prefs.alwaysPauseDesktop
-        setRamps { locked && lockScreenOnly && $0.activity == .active }
+        setRamps { lockScreenOnly && $0.role == .desktop && $0.activity == .active }
     }
 
     mutating func load(_ newPrefs: PlaybackPrefs) {

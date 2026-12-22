@@ -211,11 +211,17 @@ private struct ClearMotionHome: View {
                 Text("Lock screen only").tag("lock")
                 Text("Desktop only").tag("desktop")
             }.pickerStyle(.segmented).labelsHidden()
-            Toggle("Freeze on unlock", isOn: Binding<Bool>(get: { prefs.animationScope == "lock" || (prefs.animationScope == "both" && prefs.freezeOnUnlock) }, set: { enabled in
-                prefs.setAnimationOptions(scope: prefs.animationScope, freeze: enabled)
-            })).disabled(prefs.animationScope != "both" || prefs.userPaused)
+            Text("After unlock").font(.subheadline.weight(.semibold))
+            Picker("After unlock", selection: Binding<Bool>(get: { prefs.alwaysPauseDesktop }, set: { freeze in
+                prefs.setAnimationOptions(scope: prefs.animationScope, freeze: freeze)
+            })) {
+                Text("Play on unlock").tag(false)
+                Text("Freeze on unlock").tag(true)
+            }.pickerStyle(.segmented).labelsHidden()
+                .disabled(prefs.animationScope != "both" || prefs.userPaused)
+                .help("Choose Both screens to change what happens after unlocking.")
             Toggle("Pause all animation", isOn: $prefs.userPaused)
-            Text(prefs.userPaused ? "Wallpaper stays still on both screens." : prefs.animationScope == "desktop" ? "Animates on the desktop; holds still on the lock screen." : prefs.alwaysPauseDesktop ? "Animates while locked; holds the current frame when you unlock." : "Animates on the desktop and lock screen.")
+            Text(prefs.userPaused ? "Wallpaper stays still on both screens." : prefs.animationScope == "desktop" ? "Animates on the desktop; holds still on the lock screen." : prefs.alwaysPauseDesktop ? "Animates while locked; gently slows to a still frame after unlock." : "Keeps playing after you unlock, on both screens.")
                 .font(.caption).foregroundStyle(.secondary)
             Toggle("Pause when desktop is covered", isOn: $prefs.pauseWhenOccluded)
         }

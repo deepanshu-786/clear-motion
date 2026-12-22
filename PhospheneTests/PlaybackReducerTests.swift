@@ -245,7 +245,7 @@ struct PlaybackReducerTests {
     }
 
     @Test
-    func `unlock freezes immediately`() {
+    func `unlock eases to a stop`() {
         let state = run([
             prefs { $0.alwaysPauseDesktop = true },
             acquire(desktop),
@@ -253,14 +253,17 @@ struct PlaybackReducerTests {
             .screenLockChanged(false),
         ])
         #expect(policy(desktop, state) == .paused)
-        #expect(ramps(desktop, state) == false)
+        #expect(ramps(desktop, state) == true)
     }
     @Test
     func `unlock freezes even if agent still reports locked`() {
         let locked = run([prefs { $0.alwaysPauseDesktop = true }, acquire(desktop), acquire(otherDisplay),
             .screenLockChanged(true), .agentUpdate(desktop, mode: .locked, activity: .active)])
         #expect(policy(desktop, locked) == .full)
-        let unlocked = run([.screenLockChanged(false), .agentUpdate(desktop, mode: .locked, activity: .active)], from: locked)
+        let firstUnlock = run([.screenLockChanged(false)], from: locked)
+        #expect(ramps(desktop, firstUnlock) == true)
+        #expect(ramps(otherDisplay, firstUnlock) == true)
+        let unlocked = run([.agentUpdate(desktop, mode: .locked, activity: .active)], from: firstUnlock)
         #expect(policy(desktop, unlocked) == .paused)
         #expect(policy(otherDisplay, unlocked) == .paused)
         #expect(ramps(desktop, unlocked) == false)
@@ -270,12 +273,42 @@ struct PlaybackReducerTests {
     }
 
     @Test
-    func `agent default transition cuts without loginwindow notification`() {
+    func `agent default transition ramps without loginwindow notification`() {
         let state = run([prefs { $0.alwaysPauseDesktop = true }, acquire(desktop),
             .agentUpdate(desktop, mode: .locked, activity: .active),
             .agentUpdate(desktop, mode: .default, activity: .active)])
         #expect(policy(desktop, state) == .paused)
-        #expect(ramps(desktop, state) == false)
+        #expect(ramps(desktop, state) == true)
+    }
+
+    @Test
+    func `unlock with manual pause or occlusion does not coast`() {
+        for config in [prefs { $0.alwaysPauseDesktop = true; $0.userPaused = true },
+                       prefs { $0.alwaysPauseDesktop = true; $0.pauseWhenOccluded = true; $0.desktopOccluded = true },
+                       prefs { $0.alwaysPauseDesktop = true; $0.fullscreenDisplays = [1] }] {
+            let state = run([config, acquire(desktop), .screenLockChanged(true), .screenLockChanged(false)])
+            #expect(policy(desktop, state) == .paused)
+            #expect(ramps(desktop, state) == false)
+            #expect(PlaybackReducer.targets(state)[desktop]?.allowsSelectionPlayback == false)
+        }
+    }
+
+    @Test
+    func `switching to play on unlock resumes wallpaper`() {
+        let state = run([prefs { $0.alwaysPauseDesktop = true }, acquire(desktop),
+                         .screenLockChanged(true), .screenLockChanged(false)])
+        #expect(policy(desktop, state) == .paused && ramps(desktop, state) == true)
+        let playing = run([prefs { _ in }], from: state)
+        #expect(policy(desktop, playing) == .full)
+        #expect(ramps(desktop, playing) == false)
+    }
+
+    @Test
+    func `relocking during the slowdown ramps back to full speed`() {
+        let state = run([prefs { $0.alwaysPauseDesktop = true }, acquire(desktop),
+                         .screenLockChanged(true), .screenLockChanged(false), .screenLockChanged(true)])
+        #expect(policy(desktop, state) == .full)
+        #expect(ramps(desktop, state) == true)
     }
 
     @Test

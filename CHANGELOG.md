@@ -2,6 +2,12 @@
 
 Historical milestones were all built on 22 December 2026. The source archive was assembled later on the same date.
 
+## v1.4 — Gradual unlock transition
+
+Made Play on unlock and Freeze on unlock explicit alternatives; enabled a gradual playback-rate ramp on unlocking.
+
+66 regression checks passed. Low-frame-rate footage could still stutter at slow speeds.
+
 ## v1.3 — Screen scopes and deletion
 
 Restored Both screens, Lock screen only and Desktop only; retained freeze/pause controls; confirmed deletion to Trash.

@@ -1,93 +1,126 @@
+<div align="center">
+
+<img src="docs/media/hero.svg" alt="Clear Motion — Your space, in motion" width="100%">
+
 # Clear Motion
 
-**Your space, in motion.**
+**Live video wallpapers for macOS, without a price tag or a watermark.**
 
-A native macOS video wallpaper experiment with a minimal SwiftUI interface. Clear Motion is a customized derivative of [Phosphene](https://github.com/kageroumado/phosphene), whose native wallpaper engine is MIT-licensed.
+![macOS 26+](https://img.shields.io/badge/macOS-26%2B-111827?style=flat-square&logo=apple)
+![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-tested-111827?style=flat-square)
+![SwiftUI](https://img.shields.io/badge/SwiftUI-Liquid%20Glass-6754D9?style=flat-square&logo=swift)
+![Version](https://img.shields.io/badge/release-1.9.2-6754D9?style=flat-square)
+![License](https://img.shields.io/badge/engine-MIT-111827?style=flat-square)
 
-**Source snapshot:** v1.9.2 · Untinted Liquid Glass and sliding controls · macOS 26+ · Apple silicon personal build.
+[**Get started**](#get-started) · [**Features**](#make-your-mac-yours) · [**Release history**](#the-journey) · [**Architecture**](docs/ARCHITECTURE.md)
 
-> Experimental project. Native lock-screen integration uses undocumented macOS APIs and may break with system updates. Not affiliated with Apple.
+</div>
 
-## This version
+## Make your Mac yours
 
-Replaced colored glass materials with Apple's untinted clear Liquid Glass variant. Removed the blue tint from surfaces, selection capsules, switch and slider tracks, toolbar and neutral backgrounds. Selected capsules and switch thumbs follow the drag position continuously, grow subtly while moving and settle with a spring animation. Existing accessibility controls, custom colors and wallpaper features remain.
+Bring a favorite video to your desktop and lock screen. Clear Motion combines a clean, native Liquid Glass interface with an automatic media preparation pipeline and detailed control over what happens when you unlock. **No subscription, no account, and no watermark added to your wallpaper.** Build it from source for free.
 
-Compiled against the actual SwiftUI Glass.clear and interactive APIs in the macOS 27.3 SDK; signed the personal build and ran the focused core suite. The controls use Apple's rendering material with a custom sliding layout, not a claim of identical pixels or timing to every Apple control.
+| | Feature | What it does |
+|:--:|:--|:--|
+| 🎞️ | **Bring your own video** | Import compatible local videos and preview them before choosing them in macOS Wallpaper settings. |
+| 🖥️ | **Choose your screens** | Animate the desktop, the lock screen, or both. |
+| 🌊 | **A softer unlock** | Keep the wallpaper playing or gradually ease into a still frame. |
+| ✨ | **Automatic smooth motion** | Where supported, Apple's local VideoToolbox interpolation prepares higher-frame-rate copies automatically. |
+| 🧩 | **Smarter codec compatibility** | Native decoding is checked first; an installed VLC or FFmpeg can prepare a compatible internal copy of an unsupported source, including AV1 on M1. |
+| 🫧 | **Real Liquid Glass** | Untinted native SwiftUI clear glass, spring-animated selectors, sliding switches, and glass sliders. |
+| 🎨 | **Make the app yours** | Light, dark, custom gradients, solid colors, and photo backgrounds with adjustable intensity. |
+| 🪶 | **Pause when covered** | Optional occlusion-aware playback and a global pause control. |
+| 🧹 | **Keep storage under control** | Remove a wallpaper and discard its generated copies; your external original is untouched. |
 
-## Features
+## Get started
 
-- Import local video wallpapers and select them in macOS System Settings → Wallpaper.
-- Native desktop and lock-screen animation, with independent screen scope.
-- Play after unlock or gradually ease into a still frame; global pause and occlusion-aware playback.
-- Automatic, local frame interpolation for compatible SDR videos; cached output is reused.
-- Native decoding preflight; automatic fallback to an installed VLC or FFmpeg decoder for unsupported codecs, without altering the original.
-- Native Apple Liquid Glass controls and surfaces with spring-animated selection capsules.
-- Light, dark and custom appearance with colors, gradients and an optional background image.
-- Confirmed deletion releases generated playback and interpolation caches, with the imported original recoverable from Trash.
-- Public-API desktop-only compatibility mode if native extension integration breaks.
+> **Current release: v1.9.2 — source release.** This project is free to build. Public notarized DMG distribution is not yet available; the personal installer is not included in this repository.
 
-## Quick start
+### 1. Build locally
 
-1. Build the application from source (see below). Open the resulting app.
-2. Import an MP4, MOV, or another compatible video. The app prepares supported videos internally; if native decoding is unavailable, an already-installed VLC or FFmpeg can be used.
-3. Click **Set wallpaper**. In **System Settings → Wallpaper → Clear Motion — Video Wallpapers**, select your video.
-4. Choose which screen animates, and **Play on unlock** or **Freeze on unlock**. When supported, smoothing is automatic. Keep the host app open until background processing finishes.
-5. To restore a static wallpaper, select one in System Settings. Compatibility mode only animates the desktop while the app is running.
+Requires an Apple silicon Mac, macOS 26 or newer, Xcode with a compatible SDK, Git, and internet access for initial Swift package resolution. Tested on an M1 Pro with Xcode 27.3 and macOS 27.4 beta.
 
-## Architecture at a glance
+```bash
+git clone https://github.com/deepanshu-786/clear-motion.git
+cd clear-motion
+./scripts/build.sh
+```
+
+Open the built app at `build/DerivedData/Build/Products/Release/Phosphene.app` (the internal upstream scheme retains its name). Alternatively, open `Phosphene.xcodeproj` in Xcode, select the **Phosphene** scheme, and build for My Mac. Do not disable macOS security protections.
+
+### 2. Set your wallpaper
+
+1. Import a local MP4, MOV, or another compatible video. A synthetic sample is included in [examples](examples/).
+2. Preview it, then click **Set wallpaper**. In **System Settings → Wallpaper**, select your video under Clear Motion.
+3. Choose **Animate on** and **After unlock**. Supported motion and codec preparation happen automatically while the app is open.
+4. To restore an Apple wallpaper, select it in System Settings. Desktop-only compatibility mode can also run behind desktop icons while the app remains open.
+
+## The journey
+
+Every tag represents a real saved development snapshot, with its own release notes. These snapshots were created during one development session on December 22, 2026; the Git history is reconstructed from those actual source archives.
+
+| Version | Milestone |
+|:--|:--|
+| v1.9.2 | Untinted Liquid Glass, sliding capsules, spring transitions |
+| v1.9.1 | Native glass UI overhaul, glass switches, appearance controls |
+| v1.8 | Automatic decoder compatibility, including tested AV1 fallback |
+| v1.7 | Automatic cache cleanup when a wallpaper is deleted |
+| v1.6 | Automatic background interpolation |
+| v1.5 | Motion interpolation and improved unlock easing |
+| v1.4 | Gradual unlock transition and separate playback behavior |
+| v1.3 | Screen scope options and confirmed deletion |
+| v1.2 | Play, freeze, and global pause |
+| v1.1 | Native preview launch repair |
+| v1.0 | Initial experimental prototype (known launch crash; archive only) |
+
+Read the [full changelog](CHANGELOG.md) for details, test results, and limitations.
+
+## Under the hood
 
 ```mermaid
 flowchart LR
-  A[Local video] --> B[Native decoding probe]
+  A[Your local video] --> B[Native decoding probe]
   B -->|Supported| C[Media library]
-  B -->|Unsupported| D[Offline codec fallback]
+  B -->|Unsupported| D[Local decoder fallback]
   D --> C
   C --> E[Automatic motion interpolation]
   C --> F[Wallpaper extension]
   E --> F
   F --> G[Desktop and lock screen]
-  H[SwiftUI settings] --> I[Playback policy]
+  H[SwiftUI glass controls] --> I[Playback policy]
   I --> F
 ```
 
-See [the architecture notes](docs/ARCHITECTURE.md) and [testing notes](docs/TESTING.md).
-
-## What was tested
-
-The personal build was exercised on a 16-inch Apple silicon MacBook Pro (M1 Pro), macOS 27.4 beta, built with Xcode 27.3 / macOS 27.3 SDK. Checks included native preview and wallpaper selection, original-file preservation, local frame interpolation on supported clips, and the 76-test focused regression suite. No universal codec support, exact Apple animation parity, all-device compatibility, or production-readiness guarantee is claimed.
-
-## Known limits
-
-- Native lock-screen behavior is experimental and relies on private WallpaperExtensionKit integration. Cold pre-login immediately after reboot is not supported.
-- Codec support depends on source format and available native/software decoders. VLC/FFmpeg are optional external installations and are **not bundled**. Corrupted, protected, unsupported HDR, or unusual inputs may be rejected.
-- Smoothing is optional at runtime based on hardware capability, frame rate, dimensions, duration and available storage. Some 4K inputs were not successfully interpolated. Original playback remains available where supported.
-- Interpolated frames and compatibility copies can use additional storage and energy; the app cleans its generated copies when the corresponding wallpaper is deleted.
-- The personal builds are ad-hoc signed, not Apple-notarized. Do not disable platform security. Public binary distribution is a separate release-engineering step.
-
-## Version history
-
-See [CHANGELOG.md](CHANGELOG.md) for genuine development milestones. The commits in this archive are reconstructed from saved source snapshots and all were originally developed on 22 December 2026.
-
-## Build
-
-Requirements: an Apple silicon Mac with Xcode and a macOS 26+ SDK (newer SDK needed where newer APIs are compiled), Git, and an internet connection for the initial Swift Package Manager dependency resolution.
-
-```bash
-./scripts/build.sh
-```
-
-The build is a local ad-hoc-signed development app at `build/DerivedData/Build/Products/Release/Phosphene.app`. The Xcode project/scheme retains its upstream internal name. Open the app from Finder; select the wallpaper in System Settings. If you prefer Xcode, open `Phosphene.xcodeproj`, select the **Phosphene** scheme and build for My Mac. Do not bypass macOS security protections.
-
-Run the focused regression suite:
+- **Swift / SwiftUI:** native interface, accessibility, preferences, and animation.
+- **AVFoundation / VideoToolbox:** preview, decoding, and compatible motion smoothing.
+- **Wallpaper extension integration:** macOS wallpaper selection and playback policy.
+- **Focused testing:** 76 automated policy, math, and storage regressions passed in the latest personal build.
 
 ```bash
 ./scripts/test-core.sh
 ```
 
-The script runs isolated policy/math/storage regression tests, not a full end-to-end secure lock-screen UI test. Some tests exercise Trash only on generated test fixtures. Historical versions have fewer tests.
+Explore the [architecture](docs/ARCHITECTURE.md), [test approach](docs/TESTING.md), and [contribution guide](CONTRIBUTING.md).
 
-## Credits and licensing
+## Compatibility & limitations
 
-Project maintainer: Deepanshu Chaudhary. Clear Motion was developed with AI-assisted engineering and manual testing. It is a customized derivative of the open-source [Phosphene](https://github.com/kageroumado/phosphene) engine by kageroumado, not a from-scratch implementation of Apple's wallpaper system. The original MIT copyright and permission notice are preserved in [LICENSE](LICENSE); see [NOTICE.md](NOTICE.md) for the upstream revision and dependency notices.
+- The native lock-screen integration uses undocumented macOS capabilities and is experimental; OS updates may break it. The secure pre-login screen after reboot is not supported.
+- Video compatibility depends on native decoding and optionally installed VLC/FFmpeg (neither is bundled). Corrupt, protected, unsupported HDR or unusual inputs can fail.
+- Interpolation is hardware-, format- and resource-dependent. Not every 4K input can be interpolated. Original playback remains available where supported.
+- The interface uses Apple's actual native glass material, with custom sliding transitions. Exact visual parity with all Apple's animations was not independently established.
+- Personal builds are ad-hoc signed, not Apple-notarized. Public binary distribution requires dependency-license clearance and appropriate signing/notarization.
 
-Swift package dependencies have their own licenses and are resolved from the pinned URLs in Package.resolved; they are not vendored here. Verify their redistribution permissions (including Propofol) and Apple's distribution requirements before publishing any binary. No personal wallpapers, credentials, or signing keys are included.
+## Credits & license
+
+Maintained by **Deepanshu Chaudhary**. Clear Motion is a customized, AI-assisted engineering project based on the MIT-licensed [Phosphene wallpaper engine](https://github.com/kageroumado/phosphene) by kageroumado. Original copyright and attribution are preserved. The project is not affiliated with Apple.
+
+See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md) for the upstream revision, third-party notices, and distribution conditions. Dependencies are resolved separately at build time; no personal videos, passwords, or signing keys are included.
+
+<div align="center">
+
+**If you enjoy the project, consider starring it.**  
+Ideas and reproducible bug reports are welcome.
+
+*Make the desktop feel alive.*
+
+</div>

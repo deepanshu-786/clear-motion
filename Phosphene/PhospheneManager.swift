@@ -105,7 +105,7 @@ final class PhospheneManager {
 
     func openVideoChooser() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.movie, .video, .mpeg4Movie, .quickTimeMovie]
+        panel.allowedContentTypes = [.movie, .video, .mpeg4Movie, .quickTimeMovie] + ["mkv", "webm", "avi", "m4v", "mpg", "mpeg", "ts", "ogv", "wmv", "flv"].compactMap { UTType(filenameExtension: $0) }
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
 

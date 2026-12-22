@@ -45,6 +45,25 @@ import Testing
         #expect(try Data(contentsOf: foreign) == Data([2]))
     }
 
+    @Test func compatibilityCopyAlsoDiscardedButImportedSourceRecoverable() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("clearmotion-codec-cache-test-" + UUID().uuidString, isDirectory: true)
+        let entry = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: entry, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let original = Data([1, 2, 3])
+        try original.write(to: entry.appendingPathComponent("original-av1.mp4"))
+        try Data([9]).write(to: entry.appendingPathComponent("codec_playback.mp4"))
+        try Data([7]).write(to: entry.appendingPathComponent("motion_smooth_120fps.mp4"))
+        let outcome = try MotionCacheCleanup.trashLibraryCopy(entry, originalFilename: "original-av1.mp4",
+            variants: [v("motion_smooth_120fps.mp4")], compatibilityFilename: "codec_playback.mp4")
+        let trash = try #require(outcome.trashedDirectory)
+        defer { try? fm.moveItem(at: trash, to: root.appendingPathComponent("recovered-test")) }
+        #expect(!outcome.warnings)
+        #expect(outcome.removed == ["codec_playback.mp4", "motion_smooth_120fps.mp4"])
+        #expect(try Data(contentsOf: trash.appendingPathComponent("original-av1.mp4")) == original)
+    }
+
     @Test func missingGeneratedFileIsHarmless() throws {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent("clearmotion-cache-test-" + UUID().uuidString, isDirectory: true)

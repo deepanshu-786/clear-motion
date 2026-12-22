@@ -11,6 +11,8 @@ import VideoToolbox
 final class AutomaticMotionSmoothing {
     private(set) var currentID: String?
     private(set) var progress = 0.0
+    private(set) var preparingCompatibility = false
+    @ObservationIgnored private var codecChecked: [String: FileIdentity] = [:]
     private(set) var failedIDs: Set<String> = []
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var restartAfterCancellation = false
@@ -35,11 +37,11 @@ final class AutomaticMotionSmoothing {
     /// On startup and after imports, prepare every eligible original. This makes
     /// wallpapers ready even when the app is later closed and selected in Settings.
     func prepare() {
-        guard task == nil, VTLowLatencyFrameInterpolationConfiguration.isSupported else { return }
+        guard task == nil else { return }
         task = Task { [weak self] in
             guard let self else { return }
             defer {
-                task = nil; currentID = nil; progress = 0
+                task = nil; currentID = nil; progress = 0; preparingCompatibility = false
                 if restartAfterCancellation {
                     restartAfterCancellation = false
                     prepare()
@@ -47,6 +49,30 @@ final class AutomaticMotionSmoothing {
             }
             while !Task.isCancelled {
                 let entries = VideoDeploymentService.listEntries()
+                let unchecked = entries.filter { entry in
+                    guard !failedIDs.contains(entry.id), let identity = FileIdentity(of: VideoDeploymentService.videoURL(for: entry)) else { return false }
+                    return codecChecked[entry.id] != identity
+                }
+                if let entry = unchecked.first(where: { $0.id == prefs.currentVideoID }) ?? unchecked.first {
+                    guard VideoWorkGate.shared.beginWork() else { return }
+                    currentID = entry.id
+                    preparingCompatibility = true
+                    progress = 0
+                    do {
+                        _ = try await VideoDeploymentService.repairCodecIfNeeded(entry)
+                        if let updated = VideoDeploymentService.listEntries().first(where: { $0.id == entry.id }) {
+                            codecChecked[entry.id] = FileIdentity(of: VideoDeploymentService.videoURL(for: updated))
+                        }
+                    } catch {
+                        if !Task.isCancelled { failedIDs.insert(entry.id); Log.video.info("Automatic codec preparation unavailable: \(error.localizedDescription)") }
+                    }
+                    VideoWorkGate.shared.endWork()
+                    currentID = nil
+                    preparingCompatibility = false
+                    if Task.isCancelled { return }
+                    continue
+                }
+                guard VTLowLatencyFrameInterpolationConfiguration.isSupported else { return }
                 let eligible = entries.filter {
                     MotionSmoothingPlan.shouldPrepare(fps: $0.fps, duration: $0.duration,
                         resolution: $0.resolution, sourceIsHDR: $0.sourceIsHDR,

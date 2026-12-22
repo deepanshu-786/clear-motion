@@ -2,6 +2,12 @@
 
 Historical milestones were all built on 22 December 2026. The source archive was assembled later on the same date.
 
+## v1.8 — Codec compatibility
+
+Added native decoding preflight and automatic offline software-decoder fallback for formats such as AV1 on M1; retained originals, native preview, and cleanup of generated compatible copies.
+
+76 focused regression tests passed. Exact 4K60 AV1 source was repaired internally and selected as the active native wallpaper. Native MP4 and MOV were tested. Requires installed VLC or FFmpeg for unsupported native codecs; arbitrary codecs and 4K interpolation are not guaranteed.
+
 ## v1.7 — Automatic storage cleanup
 
 Confirmed deletion cancels pending interpolation, discards reproducible smoothed copies, and keeps the imported source recoverable in Trash.

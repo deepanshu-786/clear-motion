@@ -24,7 +24,7 @@ enum VideoDeploymentService {
         let videosDir = videosFolderURL
 
         // Dedup: skip if a video with the same filename already exists in the library
-        if listEntries().contains(where: { $0.filename == url.lastPathComponent }) {
+        if listEntries().contains(where: { ($0.originalSourceFilename ?? $0.filename) == url.lastPathComponent }) {
             Log.video.info("Video '\(url.lastPathComponent)' already in library, skipping deploy")
             return nil
         }
@@ -46,7 +46,7 @@ enum VideoDeploymentService {
 
             let published = try AppearancePair.withLibraryLock(in: videosDir) {
                 try Task.checkCancellation()
-                guard !listEntries().contains(where: { $0.filename == url.lastPathComponent }) else { return false }
+                guard !listEntries().contains(where: { ($0.originalSourceFilename ?? $0.filename) == url.lastPathComponent }) else { return false }
                 try fileManager.moveItem(at: dir, to: videosDir.appendingPathComponent(id))
                 return true
             }
@@ -77,19 +77,46 @@ enum VideoDeploymentService {
               isMediaFilename(filename) else { throw CocoaError(.fileReadInvalidFileName) }
         let video = directory.appendingPathComponent(filename)
         try FileManager.default.copyItem(at: source, to: video)
-        let probe = await VideoProbe.inspect(video)
+        let playable: URL
+        if await CodecCompatibility.canDecode(video) {
+            playable = video
+        } else {
+            let output = directory.appendingPathComponent(CodecCompatibility.playbackFilename)
+            try await CodecCompatibility.normalize(source: video, destination: output)
+            playable = output
+        }
+        let probe = await VideoProbe.inspect(playable)
         guard let resolution = probe.resolution else { throw CocoaError(.fileReadCorruptFile) }
         let metadata = EntryInfo(
-            id: id, name: name, filename: filename, duration: probe.duration ?? 0, fps: probe.fps ?? 0,
+            id: id, name: name, filename: playable.lastPathComponent, duration: probe.duration ?? 0, fps: probe.fps ?? 0,
             resolution: resolution, dateAdded: Date(), sourceIsHDR: probe.isHDR,
+            originalSourceFilename: playable == video ? nil : filename,
         )
         try JSONEncoder().encode(metadata).write(to: directory.appendingPathComponent("metadata.json"))
         if requiresThumbnail {
-            try await writeThumbnail(for: video, in: directory)
+            try await writeThumbnail(for: playable, in: directory)
         } else {
-            await generateThumbnail(for: video, in: directory)
+            await generateThumbnail(for: playable, in: directory)
         }
-        return video
+        return playable
+    }
+
+    /// Fix an existing broken import using a compatible playback copy. The
+    /// original stays in the library and the existing UUID remains selectable.
+    @MainActor
+    static func repairCodecIfNeeded(_ entry: EntryInfo) async throws -> Bool {
+        let source = videoURL(for: entry)
+        if await CodecCompatibility.canDecode(source) { return false }
+        guard let identity = FileIdentity(of: source), entry.originalSourceFilename == nil else { throw CodecCompatibility.Failure.invalidPlayback }
+        let work = FileManager.default.temporaryDirectory.appendingPathComponent("clear-motion-codec-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: work) }
+        let output = work.appendingPathComponent(CodecCompatibility.playbackFilename)
+        try await CodecCompatibility.normalize(source: source, destination: output)
+        try Task.checkCancellation()
+        try await replaceSingleVideo(entryID: entry.id, with: output, matching: identity,
+                                     preserveHDR: entry.sourceIsHDR == true, preserveImportedSource: true)
+        return true
     }
 
     /// Swap an entry's video for `url`, keeping its id, name and the wallpaper
@@ -108,6 +135,7 @@ enum VideoDeploymentService {
 
     private static func replaceSingleVideo(
         entryID: String, with url: URL, matching expected: FileIdentity? = nil, preserveHDR: Bool = false,
+        preserveImportedSource: Bool = false,
     ) async throws {
         try Task.checkCancellation()
         let source = url.resolvingSymlinksInPath()
@@ -135,9 +163,13 @@ enum VideoDeploymentService {
             try Task.checkCancellation()
             try AppearancePair.requireSingle(entryID, in: videosFolderURL)
             var current = try readEntry(entryID, in: dir, matching: identity)
-            let retired = Set((current.variants ?? []).map(\.filename) + [
+            var retired = Set((current.variants ?? []).map(\.filename) + [
                 current.filename, "thumbnail.jpg", "metadata.json", LegacyStillProvenance.replacementMarker, LegacyStillProvenance.filename,
             ])
+            if preserveImportedSource && current.filename != media.lastPathComponent {
+                retired.remove(current.filename)
+                current.originalSourceFilename = current.originalSourceFilename ?? current.filename
+            }
             for file in try fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) where !retired.contains(file.lastPathComponent) {
                 try fm.linkItem(at: file, to: staged.appendingPathComponent(file.lastPathComponent))
             }
@@ -470,11 +502,17 @@ enum VideoDeploymentService {
         let outcome = try AppearancePair.withLibraryLock(in: videosFolderURL) {
             try AppearancePair.requireSingle(entryID, in: videosFolderURL)
             var entry = try readEntry(entryID, in: dir, matching: nil)
-            let result = try MotionCacheCleanup.trashLibraryCopy(dir, originalFilename: entry.filename, variants: entry.variants ?? [])
+            let original = entry.originalSourceFilename ?? entry.filename
+            let result = try MotionCacheCleanup.trashLibraryCopy(dir, originalFilename: original, variants: entry.variants ?? [],
+                                                                  compatibilityFilename: entry.originalSourceFilename != nil ? entry.filename : nil)
             var cleaned = !result.warnings
             // If the user restores the folder, it must not refer to a discarded cache.
             if let trashed = result.trashedDirectory, !result.removed.isEmpty {
                 entry.variants = (entry.variants ?? []).filter { !result.removed.contains($0.filename) }
+                if result.removed.contains(entry.filename), let retained = entry.originalSourceFilename {
+                    entry.filename = retained
+                    entry.originalSourceFilename = nil
+                }
                 do {
                     let metadata = trashed.appendingPathComponent("metadata.json")
                     guard PathSafety.contained(metadata, in: trashed), PathSafety.isItem(at: metadata, ofType: .typeRegular) else {
@@ -516,6 +554,7 @@ enum VideoDeploymentService {
         var dateAdded: Date
         var sourceIsHDR: Bool?
         var variants: [VideoVariant]?
+        var originalSourceFilename: String? = nil
     }
 
     /// List all valid video entries in the extension container.

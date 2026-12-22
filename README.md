@@ -4,15 +4,68 @@
 
 A native macOS video wallpaper experiment with a minimal SwiftUI interface. Clear Motion is a customized derivative of [Phosphene](https://github.com/kageroumado/phosphene), whose native wallpaper engine is MIT-licensed.
 
-**Source snapshot:** v1.7 · Automatic storage cleanup · macOS 26+ · Apple silicon personal build.
+**Source snapshot:** v1.8 · Codec compatibility · macOS 26+ · Apple silicon personal build.
 
 > Experimental project. Native lock-screen integration uses undocumented macOS APIs and may break with system updates. Not affiliated with Apple.
 
 ## This version
 
-Confirmed deletion cancels pending interpolation, discards reproducible smoothed copies, and keeps the imported source recoverable in Trash.
+Added native decoding preflight and automatic offline software-decoder fallback for formats such as AV1 on M1; retained originals, native preview, and cleanup of generated compatible copies.
 
-75 tests passed, including real macOS Trash cleanup on synthetic files.
+76 focused regression tests passed. Exact 4K60 AV1 source was repaired internally and selected as the active native wallpaper. Native MP4 and MOV were tested. Requires installed VLC or FFmpeg for unsupported native codecs; arbitrary codecs and 4K interpolation are not guaranteed.
+
+## Features
+
+- Import local video wallpapers and select them in macOS System Settings → Wallpaper.
+- Native desktop and lock-screen animation, with independent screen scope.
+- Play after unlock or gradually ease into a still frame; global pause and occlusion-aware playback.
+- Automatic, local frame interpolation for compatible SDR videos; cached output is reused.
+- Native decoding preflight; automatic fallback to an installed VLC or FFmpeg decoder for unsupported codecs, without altering the original.
+- Light, dark and custom appearance with colors, gradients and an optional background image.
+- Confirmed deletion releases generated playback and interpolation caches, with the imported original recoverable from Trash.
+- Public-API desktop-only compatibility mode if native extension integration breaks.
+
+## Quick start
+
+1. Build the application from source (see below). Open the resulting app.
+2. Import an MP4, MOV, or another compatible video. The app prepares supported videos internally; if native decoding is unavailable, an already-installed VLC or FFmpeg can be used.
+3. Click **Set wallpaper**. In **System Settings → Wallpaper → Clear Motion — Video Wallpapers**, select your video.
+4. Choose which screen animates, and **Play on unlock** or **Freeze on unlock**. When supported, smoothing is automatic. Keep the host app open until background processing finishes.
+5. To restore a static wallpaper, select one in System Settings. Compatibility mode only animates the desktop while the app is running.
+
+## Architecture at a glance
+
+```mermaid
+flowchart LR
+  A[Local video] --> B[Native decoding probe]
+  B -->|Supported| C[Media library]
+  B -->|Unsupported| D[Offline codec fallback]
+  D --> C
+  C --> E[Automatic motion interpolation]
+  C --> F[Wallpaper extension]
+  E --> F
+  F --> G[Desktop and lock screen]
+  H[SwiftUI settings] --> I[Playback policy]
+  I --> F
+```
+
+See [the architecture notes](docs/ARCHITECTURE.md) and [testing notes](docs/TESTING.md).
+
+## What was tested
+
+The personal build was exercised on a 16-inch Apple silicon MacBook Pro (M1 Pro), macOS 27.4 beta, built with Xcode 27.3 / macOS 27.3 SDK. Checks included native preview and wallpaper selection, original-file preservation, local frame interpolation on supported clips, and the 76-test focused regression suite. No universal codec support, exact Apple animation parity, all-device compatibility, or production-readiness guarantee is claimed.
+
+## Known limits
+
+- Native lock-screen behavior is experimental and relies on private WallpaperExtensionKit integration. Cold pre-login immediately after reboot is not supported.
+- Codec support depends on source format and available native/software decoders. VLC/FFmpeg are optional external installations and are **not bundled**. Corrupted, protected, unsupported HDR, or unusual inputs may be rejected.
+- Smoothing is optional at runtime based on hardware capability, frame rate, dimensions, duration and available storage. Some 4K inputs were not successfully interpolated. Original playback remains available where supported.
+- Interpolated frames and compatibility copies can use additional storage and energy; the app cleans its generated copies when the corresponding wallpaper is deleted.
+- The personal builds are ad-hoc signed, not Apple-notarized. Do not disable platform security. Public binary distribution is a separate release-engineering step.
+
+## Version history
+
+See [CHANGELOG.md](CHANGELOG.md) for genuine development milestones. The commits in this archive are reconstructed from saved source snapshots and all were originally developed on 22 December 2026.
 
 ## Build
 
@@ -23,6 +76,14 @@ Requirements: an Apple silicon Mac with Xcode and a macOS 26+ SDK (newer SDK nee
 ```
 
 The build is a local ad-hoc-signed development app at `build/DerivedData/Build/Products/Release/Phosphene.app`. The Xcode project/scheme retains its upstream internal name. Open the app from Finder; select the wallpaper in System Settings. If you prefer Xcode, open `Phosphene.xcodeproj`, select the **Phosphene** scheme and build for My Mac. Do not bypass macOS security protections.
+
+Run the focused regression suite:
+
+```bash
+./scripts/test-core.sh
+```
+
+The script runs isolated policy/math/storage regression tests, not a full end-to-end secure lock-screen UI test. Some tests exercise Trash only on generated test fixtures. Historical versions have fewer tests.
 
 ## Credits and licensing
 

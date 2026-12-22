@@ -180,8 +180,9 @@ private struct ClearMotionHome: View {
         .onChange(of: selectedID) { _, _ in preparePreview() }
         .onReceive(NotificationCenter.default.publisher(for: VideoDeploymentService.libraryChangedNotification)) { _ in
             let before = selected?.variants
+            let beforeFilename = selected?.filename
             reload()
-            if before != selected?.variants { preparePreview() }
+            if before != selected?.variants || beforeFilename != selected?.filename { preparePreview() }
             manager.autoSmoothing.prepare()
         }
         .onChange(of: manager.prefsService.currentVideoID) { _, _ in manager.autoSmoothing.prepare() }
@@ -240,8 +241,12 @@ private struct ClearMotionHome: View {
         if let entry = selected {
             VStack(alignment: .leading, spacing: 5) {
                 if manager.autoSmoothing.currentID == entry.id {
-                    ProgressView(value: manager.autoSmoothing.progress)
-                    Text("Preparing smoother motion automatically…")
+                    if manager.autoSmoothing.preparingCompatibility {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        ProgressView(value: manager.autoSmoothing.progress)
+                    }
+                    Text(manager.autoSmoothing.preparingCompatibility ? "Preparing compatible playback automatically…" : "Preparing smoother motion automatically…")
                         .font(.caption).foregroundStyle(.secondary)
                 } else if let smooth = entry.variants?.first(where: { $0.motionInterpolated == true }) {
                     Label("Smooth motion · \(smooth.fps) fps", systemImage: "checkmark.circle.fill")

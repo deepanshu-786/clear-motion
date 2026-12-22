@@ -23,9 +23,14 @@ nonisolated enum MotionCacheCleanup {
     }
 
     /// The caller validates the entry directory and holds the library lock.
-    static func trashLibraryCopy(_ directory: URL, originalFilename: String, variants: [VideoVariant]) throws -> Outcome {
+    static func trashLibraryCopy(_ directory: URL, originalFilename: String, variants: [VideoVariant], compatibilityFilename: String? = nil) throws -> Outcome {
         let fm = FileManager.default
-        let names = generatedNames(originalFilename: originalFilename, variants: variants)
+        var names = generatedNames(originalFilename: originalFilename, variants: variants)
+        // A decoded compatibility copy is reproducible just like a smooth copy.
+        if compatibilityFilename == "codec_playback.mp4",
+           originalFilename.caseInsensitiveCompare("codec_playback.mp4") != .orderedSame {
+            names.insert("codec_playback.mp4")
+        }
         guard PathSafety.isSafeComponent(originalFilename),
               PathSafety.isItem(at: directory, ofType: .typeDirectory) else { throw CocoaError(.fileWriteInvalidFileName) }
         let original = directory.appendingPathComponent(originalFilename)

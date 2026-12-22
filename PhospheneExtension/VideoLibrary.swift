@@ -13,6 +13,7 @@ struct VideoEntry: Codable {
     var dateAdded: Date
     var sourceIsHDR: Bool?
     var variants: [VideoVariant]?
+    var originalSourceFilename: String? = nil
 }
 
 final class VideoLibrary: Sendable {

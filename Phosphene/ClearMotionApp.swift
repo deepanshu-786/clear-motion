@@ -1,5 +1,5 @@
 import AppKit
-import AVKit
+import AVFoundation
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -112,8 +112,16 @@ private struct ClearMotionHome: View {
                 }.frame(minWidth: 230, idealWidth: 280, maxWidth: 320)
                 VStack(alignment: .leading, spacing: 12) {
                     if let player = previewPlayer {
-                        VideoPlayer(player: player).aspectRatio(16/9, contentMode: .fit)
+                        NativeVideoPreview(player: player).aspectRatio(16/9, contentMode: .fit)
                             .clipShape(RoundedRectangle(cornerRadius: 16))
+                        HStack(spacing: 12) {
+                            Button("Play", systemImage: "play.fill") { player.play() }
+                            Button("Pause", systemImage: "pause.fill") { player.pause() }
+                            Button("Replay", systemImage: "arrow.counterclockwise") {
+                                player.seek(to: .zero)
+                                player.play()
+                            }
+                        }.buttonStyle(.borderless)
                     } else {
                         RoundedRectangle(cornerRadius: 16).fill(.secondary.opacity(0.10))
                             .aspectRatio(16/9, contentMode: .fit)
@@ -297,5 +305,29 @@ private final class DesktopFallback {
             session.window.close()
         }
         sessions.removeAll()
+    }
+}
+
+
+/// The macOS 27.4 beta crashes inside the AVKit SwiftUI VideoPlayer bridge.
+/// Render with AVFoundation's stable AppKit-compatible layer instead.
+@MainActor
+private struct NativeVideoPreview: NSViewRepresentable {
+    let player: AVPlayer
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView(frame: .zero)
+        view.wantsLayer = true
+        let layer = AVPlayerLayer(player: player)
+        layer.videoGravity = .resizeAspect
+        layer.backgroundColor = NSColor.black.cgColor
+        view.layer = layer
+        return view
+    }
+    func updateNSView(_ view: NSView, context: Context) {
+        guard let layer = view.layer as? AVPlayerLayer else { return }
+        if layer.player !== player { layer.player = player }
+    }
+    static func dismantleNSView(_ view: NSView, coordinator: ()) {
+        (view.layer as? AVPlayerLayer)?.player = nil
     }
 }

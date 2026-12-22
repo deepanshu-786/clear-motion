@@ -2,6 +2,12 @@
 
 Historical milestones were all built on 22 December 2026. The source archive was assembled later on the same date.
 
+## v1.1 — Launch stability
+
+Replaced the crashing SwiftUI AVKit preview with AVFoundation AVPlayerLayer; retained video import and native wallpaper selection.
+
+Opened with an imported video on the test Mac. Superseded by later fixes.
+
 ## v1.0 — Initial prototype
 
 Native wallpaper extension, importing local videos, desktop fallback and custom appearance.

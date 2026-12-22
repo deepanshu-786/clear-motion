@@ -2,6 +2,12 @@
 
 Historical milestones were all built on 22 December 2026. The source archive was assembled later on the same date.
 
+## v1.5 — Motion interpolation
+
+Added optional local Apple VideoToolbox interpolation to roughly 120 fps; shortened and revised the easing curve to reduce the near-zero-rate tail.
+
+69 regression checks passed; a local playback benchmark on the test Mac measured p95 frame gaps around 113 ms before and 24 ms after. Not an Apple-equivalence benchmark.
+
 ## v1.4 — Gradual unlock transition
 
 Made Play on unlock and Freeze on unlock explicit alternatives; enabled a gradual playback-rate ramp on unlocking.

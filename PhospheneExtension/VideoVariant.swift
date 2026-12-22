@@ -7,6 +7,7 @@ nonisolated struct VideoVariant: Codable, Equatable, Sendable {
     let resolution: CGSize
     var isHDR: Bool? = nil // Encoded output.
     var toneMappedToSDR: Bool? = nil // Explicit HDR-to-SDR conversion.
+    var motionInterpolated: Bool? = nil // Local motion-synthesized copy, not a battery-saving tier.
 
     var hasGeneratedFilename: Bool {
         fps > 0 && filename == "variant_\(fps)fps.mp4"

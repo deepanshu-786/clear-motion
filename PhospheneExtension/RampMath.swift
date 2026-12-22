@@ -19,6 +19,14 @@ enum RampMath {
         max(1, Int(fullDuration * distance / stepInterval))
     }
 
+    /// A coast starts gently, but avoids lingering at near-zero rates where
+    /// distinct video frames are too far apart to appear smooth.
+    static func slowdownRate(from start: Double, progress: Double) -> Double {
+        let t = min(max(progress, 0), 1)
+        if t == 1 { return 0 }
+        return start * pow(cos(t * .pi / 2), 1.25)
+    }
+
     /// The eased rate at `progress` (0…1) of a ramp from `start` to `target`.
     static func rate(from start: Double, to target: Double, progress: Double) -> Double {
         start + (target - start) * easeInOut(min(max(progress, 0), 1))

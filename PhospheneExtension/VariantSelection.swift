@@ -15,7 +15,13 @@ enum VariantSelection {
         sourceFPS: Int,
         variants: [VideoVariant],
     ) -> VideoVariant? {
-        tier(for: policy, sourceFPS: sourceFPS, tiers: variants.filter { $0.supports(sourceIsHDR: sourceIsHDR) }, fps: \.fps)
+        let compatible = variants.filter { $0.supports(sourceIsHDR: sourceIsHDR) }
+        // Start from the same high-rate asset even when the desktop is held still,
+        // so locking and unlocking don't have to change files halfway through.
+        if policy != .minimal, let smooth = compatible.filter({ $0.motionInterpolated == true && $0.fps > sourceFPS }).max(by: { $0.fps < $1.fps }) {
+            return smooth
+        }
+        return tier(for: policy, sourceFPS: sourceFPS, tiers: compatible.filter { $0.motionInterpolated != true }, fps: \.fps)
     }
 
     static func tier<T>(for policy: PlaybackPolicy, sourceFPS: Int, tiers: [T], fps: KeyPath<T, Int>) -> T? {

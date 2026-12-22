@@ -17,7 +17,7 @@ struct ClearMotionApp: App {
                     NSApp.activate()
                 }
         }
-        .defaultSize(width: 820, height: 680)
+        .defaultSize(width: 860, height: 760)
         MenuBarExtra("Clear Motion", systemImage: "film") {
             Button("Open Wallpaper Settings") {
                 manager.library.openWallpaperSettings()
@@ -46,6 +46,9 @@ private struct ClearMotionHome: View {
     @State private var appearance = false
     @State private var failure: String?
     @State private var pendingDelete: VideoDeploymentService.EntryInfo?
+    @State private var smoothingTask: Task<Void, Never>?
+    @State private var smoothingProgress = 0.0
+    @State private var smoothingID: String?
     private var selected: VideoDeploymentService.EntryInfo? {
         entries.first { $0.id == selectedID }
     }
@@ -134,10 +137,11 @@ private struct ClearMotionHome: View {
                         Spacer()
                         Button("Delete", systemImage: "trash") { pendingDelete = selected }
                             .buttonStyle(.borderless).foregroundStyle(.red)
-                            .disabled(selected == nil)
+                            .disabled(selected == nil || smoothingID == selectedID && smoothingID != nil)
                             .help("Move the selected imported wallpaper to Trash")
                     }
                     playbackControls
+                    smoothMotionControls
                     Button(desktop.isRunning ? "Stop desktop-only mode" : "Desktop-only compatibility mode", systemImage: "desktopcomputer") {
                         if desktop.isRunning { desktop.stop() }
                         else if let selected { desktop.start(url: VideoDeploymentService.videoURL(for: selected)) }
@@ -155,7 +159,7 @@ private struct ClearMotionHome: View {
                 .font(.caption).foregroundStyle(.secondary)
         }
         .padding(26)
-        .frame(minWidth: 760, minHeight: 610)
+        .frame(minWidth: 760, minHeight: 680)
         .background {
             if custom {
                 if background == "Photo", let themeImage {
@@ -226,6 +230,92 @@ private struct ClearMotionHome: View {
             Toggle("Pause when desktop is covered", isOn: $prefs.pauseWhenOccluded)
         }
     }
+    @ViewBuilder private var smoothMotionControls: some View {
+        if let entry = selected {
+            VStack(alignment: .leading, spacing: 5) {
+                if smoothingID != nil {
+                    HStack {
+                        ProgressView(value: smoothingProgress)
+                        Button("Cancel") { smoothingTask?.cancel() }
+                    }
+                    Text("Generating smoother motion locally…").font(.caption).foregroundStyle(.secondary)
+                } else if let smooth = entry.variants?.first(where: { $0.motionInterpolated == true }) {
+                    HStack {
+                        Label("Smooth motion · \(smooth.fps) fps", systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Remove smoothing") { removeSmoothing(entry) }.buttonStyle(.borderless)
+                    }
+                    Text("Extra frames reduce stutter during slowdown. Uses more storage and power.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                } else {
+                    Button("Smooth motion", systemImage: "sparkles.tv") { generateSmoothing(entry) }
+                        .disabled(entry.sourceIsHDR != false || entry.duration > 120 || entry.fps < 23 || entry.fps > 61
+                                  || entry.resolution.width * entry.resolution.height > 1920 * 1080)
+                    Text("Generate up to 120 fps locally for smoother slowing and playback. Your original stays unchanged.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func generateSmoothing(_ entry: VideoDeploymentService.EntryInfo) {
+        guard smoothingTask == nil else { return }
+        smoothingID = entry.id
+        smoothingProgress = 0
+        smoothingTask = Task {
+            let fm = FileManager.default
+            let folder = fm.temporaryDirectory.appendingPathComponent("clear-motion-smooth-" + UUID().uuidString, isDirectory: true)
+            defer {
+                try? fm.removeItem(at: folder)
+                smoothingTask = nil
+                smoothingID = nil
+                reload()
+            }
+            do {
+                try fm.createDirectory(at: folder, withIntermediateDirectories: false)
+                let source = VideoDeploymentService.videoURL(for: entry)
+                guard let identity = FileIdentity(of: source) else { throw SmoothMotionService.Failure.reader }
+                let output = folder.appendingPathComponent("motion_smooth_120fps.mp4")
+                let result = try await SmoothMotionService.convert(source: source, destination: output) { progress in
+                    smoothingProgress = progress
+                }
+                try Task.checkCancellation()
+                guard let refreshed = VideoDeploymentService.listEntries().first(where: { $0.id == entry.id }),
+                      FileIdentity(of: VideoDeploymentService.videoURL(for: refreshed)) == identity
+                else { throw SmoothMotionService.Failure.reader }
+                let retained = (refreshed.variants ?? []).filter { $0.motionInterpolated != true }.map {
+                    (url: source.deletingLastPathComponent().appendingPathComponent($0.filename), variant: $0)
+                }
+                let variant = VideoVariant(filename: output.lastPathComponent, fps: result.fps, resolution: result.resolution, isHDR: false, motionInterpolated: true)
+                try VideoDeploymentService.deployVariants(entryID: refreshed.id, source: identity, sourceIsHDR: false,
+                                                          variants: retained + [(url: output, variant: variant)])
+                reload()
+                preparePreview()
+            } catch is CancellationError {
+                // The temporary copy is removed; the published source stays untouched.
+            } catch {
+                failure = "Could not smooth this video: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func removeSmoothing(_ entry: VideoDeploymentService.EntryInfo) {
+        do {
+            let retained = (entry.variants ?? []).filter { $0.motionInterpolated != true }
+            if retained.isEmpty {
+                try VideoDeploymentService.removeVariants(entryID: entry.id)
+            } else {
+                let source = VideoDeploymentService.videoURL(for: entry)
+                guard let identity = FileIdentity(of: source) else { throw SmoothMotionService.Failure.reader }
+                try VideoDeploymentService.deployVariants(entryID: entry.id, source: identity, sourceIsHDR: false,
+                    variants: retained.map { (url: source.deletingLastPathComponent().appendingPathComponent($0.filename), variant: $0) })
+            }
+            reload()
+            preparePreview()
+        } catch { failure = error.localizedDescription }
+    }
+
     private var themeSheet: some View {
         VStack(alignment: .leading, spacing: 15) {
             Text("Appearance").font(.title2.weight(.semibold))
@@ -288,7 +378,12 @@ private struct ClearMotionHome: View {
     }
     private func preparePreview() {
         previewPlayer?.pause()
-        previewPlayer = selected.map { AVPlayer(url: VideoDeploymentService.videoURL(for: $0)) }
+        previewPlayer = selected.map { entry in
+            let original = VideoDeploymentService.videoURL(for: entry)
+            let smooth = entry.variants?.first(where: { $0.motionInterpolated == true })
+            let url = smooth.map { original.deletingLastPathComponent().appendingPathComponent($0.filename) } ?? original
+            return AVPlayer(url: FileManager.default.fileExists(atPath: url.path) ? url : original)
+        }
         previewPlayer?.isMuted = true
     }
 }

@@ -60,6 +60,19 @@ struct RampMathTests {
     }
 
     @Test
+    func `smooth slowdown is monotonic and avoids a long low rate tail`() {
+        #expect(RampMath.slowdownRate(from: 1, progress: 0) == 1)
+        #expect(RampMath.slowdownRate(from: 1, progress: 1) == 0)
+        var last = 1.0
+        for step in 1...100 {
+            let rate = RampMath.slowdownRate(from: 1, progress: Double(step) / 100)
+            #expect(rate >= 0 && rate <= last)
+            last = rate
+        }
+        #expect(RampMath.slowdownRate(from: 1, progress: 0.8) > 0.2)
+        #expect(RampMath.slowdownRate(from: 0.4, progress: 0) == 0.4)
+    }
+    @Test
     func `a zero distance ramp still takes one step`() {
         #expect(RampMath.steps(distance: 0, fullDuration: 6.0, stepInterval: 1.0 / 120.0) == 1)
     }

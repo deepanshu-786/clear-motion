@@ -180,7 +180,7 @@ final class VideoLibrary: Sendable {
     /// resolves to no variant. Returns `nil` only if the entry doesn't exist.
     func bestVariantURL(for id: String, policy: PlaybackPolicy) -> URL? {
         guard let entry = entry(for: id) else { return nil }
-        guard policy != .paused, let sourceFPS = Int(exactly: entry.fps.rounded()), sourceFPS > 0, let chosen = VariantSelection.variant(
+        guard let sourceFPS = Int(exactly: entry.fps.rounded()), sourceFPS > 0, let chosen = VariantSelection.variant(
             for: policy,
             sourceIsHDR: entry.sourceIsHDR,
             sourceFPS: sourceFPS,

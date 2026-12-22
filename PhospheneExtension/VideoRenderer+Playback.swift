@@ -117,11 +117,11 @@ extension VideoRenderer {
     // MARK: - Ramp (Apple-like lock screen transition)
 
     /// Ramp durations in seconds and step interval aligned to display refresh rate.
-    /// Ramp-down (unlock → desktop pause) matches the ~6 s deceleration of Apple's
-    /// built-in wallpapers after unlock; ramp-up (→ lock screen) stays short so
+    /// Ramp-down (unlock → desktop pause) uses a shorter easing curve to avoid
+    /// a prolonged low-frame-rate tail; ramp-up (→ lock screen) stays short so
     /// playback reaches full speed while the lock reveal is still on screen.
     private static let rampUpDuration: TimeInterval = 2.0
-    static let rampDownDuration: TimeInterval = 6.0
+    static let rampDownDuration: TimeInterval = 3.2
     private static let rampStepInterval: TimeInterval = 1.0 / 120.0
 
     func holdStartedFrame() {
@@ -214,23 +214,22 @@ extension VideoRenderer {
         }
 
         let timer = DispatchSource.makeTimerSource(queue: queue)
-        timer.schedule(deadline: firstTick + Double(step) * interval, repeating: interval)
+        timer.schedule(deadline: firstTick + Double(step) * interval, repeating: interval, leeway: .microseconds(500))
         timer.setEventHandler { [weak self] in
             guard let self, isRunning else {
                 timer.cancel()
                 return
             }
-            step += 1
-            if phase != nil {
-                // Catch up to the original schedule if the reader took another tick to install.
-                let now = DispatchTime.now().uptimeNanoseconds
-                let elapsed = max(now, firstTick.uptimeNanoseconds) - firstTick.uptimeNanoseconds
-                let scheduled = Int(Double(elapsed) / (interval * 1_000_000_000)) + 1
-                step = min(totalSteps, max(step, scheduled))
-            }
+            // Use the monotonic clock for every tick, not the number of callbacks.
+            // A late decode or coalesced timer must not extend the slow-motion tail.
+            let now = DispatchTime.now().uptimeNanoseconds
+            let elapsed = max(now, firstTick.uptimeNanoseconds) - firstTick.uptimeNanoseconds
+            let scheduled = Int(Double(elapsed) / (interval * 1_000_000_000)) + 1
+            step = min(totalSteps, max(step + 1, scheduled))
             rampDownPhase?.index = step
             let progress = Double(step) / Double(totalSteps)
-            let rate = RampMath.rate(from: start, to: target, progress: progress)
+            let rate = target == 0 ? RampMath.slowdownRate(from: start, progress: progress)
+                : RampMath.rate(from: start, to: target, progress: progress)
             CMTimebaseSetRate(timebase, rate: phase == nil ? rate : min(rate, CMTimebaseGetRate(timebase)))
 
             if step >= totalSteps {

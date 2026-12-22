@@ -520,7 +520,14 @@ final class VideoRenderer: @unchecked Sendable {
     }
 
     private func loadInitialSource() {
-        guard let pair = variantSelector?.pair else { return }
+        guard let selector = variantSelector else { return }
+        guard let pair = selector.pair else {
+            let desired = selector.variant(for: currentPolicy)
+            if desired.lastPathComponent.hasPrefix("motion_smooth_"), desired != asset.url {
+                _ = loadSource(desired, pair: nil)
+            }
+            return
+        }
         let playback = pair.playback(for: currentPolicy)
         if !loadSource(pair.url(dark: wantsDark, in: playback), pair: playback) {
             _ = loadSource(pair.url(dark: wantsDark), pair: pair.originals)

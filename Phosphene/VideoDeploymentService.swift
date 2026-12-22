@@ -462,6 +462,17 @@ enum VideoDeploymentService {
         notifyExtensionLibraryChanged()
     }
 
+    /// Move only the imported library copy to Trash, never the original file.
+    static func trashVideo(entryID: String) throws {
+        guard let dir = validatedEntryDir(entryID) else { throw CocoaError(.fileWriteInvalidFileName) }
+        try AppearancePair.withLibraryLock(in: videosFolderURL) {
+            try AppearancePair.requireSingle(entryID, in: videosFolderURL)
+            // No result pointer is passed; Foundation moves the validated URL to Trash.
+            try unsafe FileManager.default.trashItem(at: dir, resultingItemURL: nil)
+        }
+        notifyExtensionLibraryChanged()
+    }
+
     /// Resolve an entry's directory only when `entryID` is a valid UUID and the
     /// resulting path stays inside the extension's `videos/` tree. The single
     /// gate every entry-id-derived filesystem mutation passes through, so a

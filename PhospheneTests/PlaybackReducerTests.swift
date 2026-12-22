@@ -287,6 +287,34 @@ struct PlaybackReducerTests {
     }
 
 
+    @Test
+    func `desktop only pauses locked and resumes desktop`() {
+        let initial = run([prefs { $0.alwaysPauseLockScreen = true }, acquire(desktop)])
+        #expect(policy(desktop, initial) == .full)
+        let locked = run([.screenLockChanged(true), .agentUpdate(desktop, mode: .locked, activity: .active)], from: initial)
+        #expect(policy(desktop, locked) == .paused)
+        #expect(ramps(desktop, locked) == false)
+        let unlocked = run([.screenLockChanged(false)], from: locked)
+        #expect(policy(desktop, unlocked) == .full)
+    }
+
+    @Test
+    func `desktop only holds still on agent lock or own screensaver`() {
+        let state = run([prefs { $0.alwaysPauseLockScreen = true; $0.screenSaverIsOurs = true }, acquire(desktop)])
+        #expect(policy(desktop, run([.agentUpdate(desktop, mode: .locked, activity: .active)], from: state)) == .paused)
+        #expect(policy(desktop, run([.agentUpdate(desktop, mode: .idle, activity: .active)], from: state)) == .paused)
+    }
+
+    @Test
+    func `scope preference remains compatible with old settings`() throws {
+        let previous = try JSONDecoder().decode(PlaybackPrefs.self, from: Data(#"{"alwaysPauseDesktop":true}"#.utf8))
+        #expect(previous.alwaysPauseDesktop)
+        #expect(!previous.alwaysPauseLockScreen)
+        let new = try JSONDecoder().decode(PlaybackPrefs.self, from: Data(#"{"alwaysPauseLockScreen":true}"#.utf8))
+        #expect(new.alwaysPauseLockScreen)
+        #expect(!new.alwaysPauseDesktop)
+    }
+
     /// An agent update between lock and unlock used to clear the lock flag, so the
     /// lock screen paused whenever the desktop surface was told `default`.
     @Test

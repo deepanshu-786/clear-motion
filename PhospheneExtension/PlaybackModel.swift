@@ -59,6 +59,7 @@ nonisolated struct PlaybackPrefs: Decodable, Equatable, Sendable {
     var frameMatchedTransitions = false
     var userPaused = false
     var alwaysPauseDesktop = false
+    var alwaysPauseLockScreen = false
     var pauseWhenOccluded = false
     /// Every display is covered. Written by app versions that predate per-display
     /// occlusion, and still set when all displays are covered.
@@ -78,6 +79,7 @@ nonisolated struct PlaybackPrefs: Decodable, Equatable, Sendable {
         frameMatchedTransitions = try container.decodeIfPresent(Bool.self, forKey: .frameMatchedTransitions) ?? false
         userPaused = try container.decodeIfPresent(Bool.self, forKey: .userPaused) ?? false
         alwaysPauseDesktop = try container.decodeIfPresent(Bool.self, forKey: .alwaysPauseDesktop) ?? false
+        alwaysPauseLockScreen = try container.decodeIfPresent(Bool.self, forKey: .alwaysPauseLockScreen) ?? false
         pauseWhenOccluded = try container.decodeIfPresent(Bool.self, forKey: .pauseWhenOccluded) ?? false
         desktopOccluded = try container.decodeIfPresent(Bool.self, forKey: .desktopOccluded) ?? false
         occludedDisplays = try container.decodeIfPresent(Set<UInt32>.self, forKey: .occludedDisplays) ?? []
@@ -91,6 +93,7 @@ nonisolated struct PlaybackPrefs: Decodable, Equatable, Sendable {
         case frameMatchedTransitions
         case userPaused
         case alwaysPauseDesktop
+        case alwaysPauseLockScreen
         case pauseWhenOccluded
         case desktopOccluded
         case occludedDisplays
@@ -318,12 +321,13 @@ nonisolated enum PlaybackReducer {
         let mode: PresentationMode
         if state.screenLocked && surface.mode == .default {
             mode = .locked
-        } else if prefs.alwaysPauseDesktop && state.unlockedSinceLock && surface.role == .desktop && surface.mode == .locked {
+        } else if (prefs.alwaysPauseDesktop || prefs.alwaysPauseLockScreen) && state.unlockedSinceLock && surface.role == .desktop && surface.mode == .locked {
             mode = .default
         } else {
             mode = surface.mode
         }
         let lockOnlyDesktop = prefs.alwaysPauseDesktop && mode == .default
+        let desktopOnlyLock = prefs.alwaysPauseLockScreen && (state.screenLocked || mode == .locked || (mode == .idle && prefs.screenSaverIsOurs))
         let policy = PlaybackPolicy.compute(
             presentationMode: mode,
             activityState: surface.activity,
@@ -335,7 +339,7 @@ nonisolated enum PlaybackReducer {
             power: state.power,
         )
         return SurfaceTarget(
-            policy: lockOnlyDesktop ? .paused : policy, ramps: surface.ramps && !lockOnlyDesktop, hdrMode: prefs.hdrMode,
+            policy: (lockOnlyDesktop || desktopOnlyLock) ? .paused : policy, ramps: surface.ramps && !lockOnlyDesktop && !desktopOnlyLock, hdrMode: prefs.hdrMode,
             frameMatchedTransitions: prefs.frameMatchedTransitions, wantsDark: wantsDark,
             allowsSelectionPlayback: lockOnlyDesktop && policy != .paused && surface.role == .desktop && surface.activity == .active,
         )

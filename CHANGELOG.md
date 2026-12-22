@@ -2,6 +2,12 @@
 
 Historical milestones were all built on 22 December 2026. The source archive was assembled later on the same date.
 
+## v1.3 — Screen scopes and deletion
+
+Restored Both screens, Lock screen only and Desktop only; retained freeze/pause controls; confirmed deletion to Trash.
+
+56 automated policy checks passed. Secure-screen frame continuity was not visually verified.
+
 ## v1.2 — Unlock playback controls
 
 Added continuous motion, freeze-on-unlock and global pause; adjusted lock-to-desktop playback policy.

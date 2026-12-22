@@ -45,6 +45,7 @@ private struct ClearMotionHome: View {
     @State private var themeImage: NSImage?
     @State private var appearance = false
     @State private var failure: String?
+    @State private var pendingDelete: VideoDeploymentService.EntryInfo?
     private var selected: VideoDeploymentService.EntryInfo? {
         entries.first { $0.id == selectedID }
     }
@@ -106,6 +107,7 @@ private struct ClearMotionHome: View {
                                             in: RoundedRectangle(cornerRadius: 12))
                                 .contentShape(Rectangle())
                             }.buttonStyle(.plain)
+                                .contextMenu { Button("Delete wallpaper", role: .destructive) { pendingDelete = item } }
                         }
                         if entries.isEmpty { Text("Your video library is empty.").foregroundStyle(.secondary).padding() }
                     }
@@ -127,7 +129,14 @@ private struct ClearMotionHome: View {
                             .aspectRatio(16/9, contentMode: .fit)
                             .overlay { Image(systemName: "play.rectangle").font(.system(size: 42)).foregroundStyle(.secondary) }
                     }
-                    Text(selected?.name ?? "Select a video to preview").font(.headline)
+                    HStack {
+                        Text(selected?.name ?? "Select a video to preview").font(.headline).lineLimit(1)
+                        Spacer()
+                        Button("Delete", systemImage: "trash") { pendingDelete = selected }
+                            .buttonStyle(.borderless).foregroundStyle(.red)
+                            .disabled(selected == nil)
+                            .help("Move the selected imported wallpaper to Trash")
+                    }
                     playbackControls
                     Button(desktop.isRunning ? "Stop desktop-only mode" : "Desktop-only compatibility mode", systemImage: "desktopcomputer") {
                         if desktop.isRunning { desktop.stop() }
@@ -146,7 +155,7 @@ private struct ClearMotionHome: View {
                 .font(.caption).foregroundStyle(.secondary)
         }
         .padding(26)
-        .frame(minWidth: 700, minHeight: 530)
+        .frame(minWidth: 760, minHeight: 610)
         .background {
             if custom {
                 if background == "Photo", let themeImage {
@@ -168,25 +177,45 @@ private struct ClearMotionHome: View {
         .onDisappear { previewPlayer?.pause() }
         .onChange(of: selectedID) { _, _ in preparePreview() }
         .onReceive(NotificationCenter.default.publisher(for: VideoDeploymentService.libraryChangedNotification)) { _ in reload() }
-        .alert("Appearance", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+        .alert("Clear Motion", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
             Button("OK") { failure = nil }
         } message: { Text(failure ?? "") }
+        .alert("Delete wallpaper?", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), presenting: pendingDelete) { entry in
+            Button("Cancel", role: .cancel) { pendingDelete = nil }
+            Button("Move to Trash", role: .destructive) { deleteWallpaper(entry) }
+        } message: { entry in
+            Text("Remove “\(entry.name)” from Clear Motion? Its imported copy will move to Trash. The original video is untouched. If it is your active wallpaper, choose another in System Settings.")
+        }
+    }
+    private func deleteWallpaper(_ entry: VideoDeploymentService.EntryInfo) {
+        pendingDelete = nil
+        if selectedID == entry.id { previewPlayer?.pause(); previewPlayer = nil }
+        if desktop.isRunning { desktop.stop() }
+        do {
+            try VideoDeploymentService.trashVideo(entryID: entry.id)
+            reload()
+            preparePreview()
+        } catch {
+            failure = "Could not remove the wallpaper: \(error.localizedDescription)"
+            preparePreview()
+        }
     }
     private var playbackControls: some View {
         @Bindable var prefs = manager.prefsService
         return VStack(alignment: .leading, spacing: 9) {
-            Text("Playback").font(.subheadline.weight(.semibold))
-            Picker("Playback", selection: Binding<Int>(get: {
-                prefs.userPaused ? 2 : prefs.alwaysPauseDesktop ? 1 : 0
-            }, set: { mode in
-                prefs.userPaused = mode == 2
-                prefs.alwaysPauseDesktop = mode == 1
+            Text("Animate on").font(.subheadline.weight(.semibold))
+            Picker("Animate on", selection: Binding<String>(get: { prefs.animationScope }, set: { scope in
+                prefs.setAnimationOptions(scope: scope, freeze: prefs.freezeOnUnlock)
             })) {
-                Text("Always live").tag(0)
-                Text("Freeze on unlock").tag(1)
-                Text("Paused").tag(2)
+                Text("Both screens").tag("both")
+                Text("Lock screen only").tag("lock")
+                Text("Desktop only").tag("desktop")
             }.pickerStyle(.segmented).labelsHidden()
-            Text(prefs.userPaused ? "Wallpaper stays still on both screens." : prefs.alwaysPauseDesktop ? "Plays on the lock screen. Holds the current frame immediately when you unlock." : "Keeps playing on the desktop and lock screen.")
+            Toggle("Freeze on unlock", isOn: Binding<Bool>(get: { prefs.animationScope == "lock" || (prefs.animationScope == "both" && prefs.freezeOnUnlock) }, set: { enabled in
+                prefs.setAnimationOptions(scope: prefs.animationScope, freeze: enabled)
+            })).disabled(prefs.animationScope != "both" || prefs.userPaused)
+            Toggle("Pause all animation", isOn: $prefs.userPaused)
+            Text(prefs.userPaused ? "Wallpaper stays still on both screens." : prefs.animationScope == "desktop" ? "Animates on the desktop; holds still on the lock screen." : prefs.alwaysPauseDesktop ? "Animates while locked; holds the current frame when you unlock." : "Animates on the desktop and lock screen.")
                 .font(.caption).foregroundStyle(.secondary)
             Toggle("Pause when desktop is covered", isOn: $prefs.pauseWhenOccluded)
         }

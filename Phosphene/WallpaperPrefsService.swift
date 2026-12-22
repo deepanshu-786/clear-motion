@@ -41,6 +41,22 @@ final class WallpaperPrefsService {
         didSet { guard alwaysPauseDesktop != oldValue else { return }; savePrefs() }
     }
 
+    private(set) var alwaysPauseLockScreen = false
+    private(set) var animationScope = "both"
+    private(set) var freezeOnUnlock = false
+
+    /// Persist screen scope and freeze behavior together to avoid intermediate modes.
+    func setAnimationOptions(scope: String, freeze: Bool) {
+        guard ["both", "lock", "desktop"].contains(scope) else { return }
+        loadingPrefs = true
+        animationScope = scope
+        freezeOnUnlock = freeze
+        alwaysPauseDesktop = scope == "lock" || (scope == "both" && freeze)
+        alwaysPauseLockScreen = scope == "desktop"
+        loadingPrefs = false
+        savePrefs()
+    }
+
     var pauseWhenOccluded = false {
         didSet { guard pauseWhenOccluded != oldValue else { return }; savePrefs() }
     }
@@ -129,6 +145,9 @@ final class WallpaperPrefsService {
         var frameMatchedTransitions: Bool?
         var userPaused: Bool
         var alwaysPauseDesktop: Bool
+        var alwaysPauseLockScreen: Bool?
+        var animationScope: String?
+        var freezeOnUnlock: Bool?
         var pauseWhenOccluded: Bool
         var desktopOccluded: Bool
         var occludedDisplays: Set<UInt32>?
@@ -268,6 +287,9 @@ final class WallpaperPrefsService {
             frameMatchedTransitions = prefs.frameMatchedTransitions ?? false
             userPaused = prefs.userPaused
             alwaysPauseDesktop = prefs.alwaysPauseDesktop
+            alwaysPauseLockScreen = prefs.alwaysPauseLockScreen ?? false
+            animationScope = prefs.animationScope ?? (alwaysPauseLockScreen ? "desktop" : "both")
+            freezeOnUnlock = prefs.freezeOnUnlock ?? prefs.alwaysPauseDesktop
             pauseWhenOccluded = prefs.pauseWhenOccluded
             desktopOccluded = prefs.desktopOccluded
             occludedDisplays = prefs.occludedDisplays ?? []
@@ -285,6 +307,9 @@ final class WallpaperPrefsService {
             frameMatchedTransitions: frameMatchedTransitions,
             userPaused: userPaused,
             alwaysPauseDesktop: alwaysPauseDesktop,
+            alwaysPauseLockScreen: alwaysPauseLockScreen,
+            animationScope: animationScope,
+            freezeOnUnlock: freezeOnUnlock,
             pauseWhenOccluded: pauseWhenOccluded,
             desktopOccluded: desktopOccluded,
             occludedDisplays: occludedDisplays.isEmpty ? nil : occludedDisplays,
